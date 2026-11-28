@@ -19,7 +19,7 @@
     <Nullable>disable</Nullable>
     <BepInExPluginGuid>astra.repo</BepInExPluginGuid>
     <BepInExPluginName>Astra for R.E.P.O.</BepInExPluginName>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <SteamAppId>3241660</SteamAppId>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
