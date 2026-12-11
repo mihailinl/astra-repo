@@ -88,8 +88,9 @@ namespace Astra.Repo.Shared
             path.AddRange(dense);
         }
         /// <summary>The agent type whose mesh answered last (a game may bake for several; the first that
-        /// answers is tried first next time).</summary>
-        static int lastAgent = -1;
+        /// answers is tried first next time). Null before any: an agent type's id may be any int, negative
+        /// ones included (R.E.P.O.'s cart-wide one is), so no id can stand for "none".</summary>
+        static int? lastAgent;
 
         /// <summary>
         /// A whole path on the mesh from <paramref name="from"/> to the walkable spot nearest
@@ -101,7 +102,7 @@ namespace Astra.Repo.Shared
             corners.Clear();
             int count = NavMesh.GetSettingsCount();
             if (count == 0) return false;
-            if (lastAgent >= 0 && Try(lastAgent, from, to, corners, o)) return true;
+            if (lastAgent is int last && Try(last, from, to, corners, o)) return true;
             for (int i = 0; i < count; i++)
             {
                 int agent = NavMesh.GetSettingsByIndex(i).agentTypeID;
