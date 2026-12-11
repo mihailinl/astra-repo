@@ -81,20 +81,23 @@ namespace AstraRepo
             return h != null ? h.position : cart.transform.position - cart.transform.forward * 0.9f;
         }
 
-        /// <summary>The box loot lies in (the cart's own "In Cart" volume): its centre, its rotation and size.</summary>
+        /// <summary>The box loot lies in (the cart's own "In Cart" volume, a BoxCollider): its centre, its
+        /// rotation and its size in the world.</summary>
         public static bool Box(Component cart, out Vector3 centre, out Quaternion rotation, out Vector3 size)
         {
             var box = InCartBox.Get(cart);
-            if (box == null)
+            var collider = box != null ? box.GetComponent<BoxCollider>() : null;
+            if (collider == null)
             {
                 centre = cart.transform.position + Vector3.up * 0.6f;
                 rotation = cart.transform.rotation;
                 size = new Vector3(0.9f, 0.6f, 1.3f);
                 return false;
             }
-            centre = box.position;
+            centre = box.TransformPoint(collider.center);
             rotation = box.rotation;
-            size = box.lossyScale;
+            size = Vector3.Scale(collider.size, box.lossyScale);
+            size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
             return true;
         }
 

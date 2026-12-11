@@ -70,7 +70,8 @@ namespace AstraRepo
             {
                 if (!IsMasterOrSoloF.Call()) return false;
                 if (!IsMultiplayerF.Call()) return true;
-                return Players <= 1;
+                // A lobby: alone only when its list holds exactly you (a list it cannot read: not alone).
+                return Players == 1;
             }
         }
 
@@ -158,6 +159,20 @@ namespace AstraRepo
             if (area == null) return point.transform.position;
             var col = area.GetComponent<Collider>();
             return col != null ? col.bounds.center : area.transform.position;
+        }
+
+        /// <summary>The floor under the middle of <paramref name="point"/>'s zone (its area is a volume: its
+        /// centre may be in the air), where loot is set down and a cart parked.</summary>
+        public static Vector3 ZoneFloor(Component point)
+        {
+            var c = ZoneCentre(point);
+            var area = AreaOf(point);
+            var col = area != null ? area.GetComponent<Collider>() : null;
+            float bottom = col != null ? col.bounds.min.y : c.y - 1f;
+            int mask = LayerMask.GetMask("Default");
+            if (Physics.Raycast(c + Vector3.up * 0.2f, Vector3.down, out var hit, (c.y - bottom) + 2.5f, mask, QueryTriggerInteraction.Ignore))
+                return hit.point;
+            return new Vector3(c.x, bottom, c.z);
         }
 
         /// <summary>Whether <paramref name="at"/> lies inside <paramref name="point"/>'s zone (its area's

@@ -200,7 +200,7 @@ namespace AstraRepo
             return handle - forward * 0.45f;
         }
 
-        Vector3 Goal(PlayerInfo player) => What == Kind.ToExtraction ? RepoWorld.ZoneCentre(point) : player.Feet;
+        Vector3 Goal(PlayerInfo player) => What == Kind.ToExtraction ? RepoWorld.ZoneFloor(point) : player.Feet;
 
         public override void Step(FrameContext f, PlayerInfo player)
         {
@@ -535,7 +535,8 @@ namespace AstraRepo
                 }
                 case Phase.Over:
                 {
-                    var above = DropPoint(player) + Vector3.up * (halfHeight + 0.35f);
+                    // Over the cart's rim (or a little over the floor), then down.
+                    var above = DropPoint(player) + Vector3.up * (halfHeight + 0.3f + (dest == Dest.Cart ? CartDepth() : 0f));
                     f.Hold(above);
                     carry.Target = above;
                     if (carry.Gap < 0.2f || InPhase > 3f) Go(Phase.Down);
@@ -543,7 +544,7 @@ namespace AstraRepo
                 }
                 case Phase.Down:
                 {
-                    var down = DropPoint(player) + Vector3.up * (dest == Dest.Cart ? halfHeight * 0.3f : halfHeight + 0.05f);
+                    var down = DropPoint(player) + Vector3.up * (halfHeight + 0.05f);
                     f.Hold(down);
                     carry.Target = down;
                     bool there = dest == Dest.Cart
@@ -575,7 +576,7 @@ namespace AstraRepo
                     return new Vector3(centre.x, cart.transform.position.y, centre.z);
                 case Dest.Extraction:
                     arriveWithin = 1.5f;
-                    return RepoWorld.ZoneCentre(point);
+                    return RepoWorld.ZoneFloor(point);
                 default:
                     arriveWithin = 1.7f;
                     return player.Feet;
@@ -591,11 +592,17 @@ namespace AstraRepo
                     Carts.Box(cart, out var centre, out _, out var size);
                     return centre - Vector3.up * (size.y * 0.5f);
                 case Dest.Extraction:
-                    var z = RepoWorld.ZoneCentre(point);
-                    return z;
+                    return RepoWorld.ZoneFloor(point);
                 default:
                     return player.Feet + FlatDir(player.Forward) * 1.0f;
             }
+        }
+
+        /// <summary>How deep the cart's box is, metres.</summary>
+        float CartDepth()
+        {
+            Carts.Box(cart, out _, out _, out var size);
+            return size.y;
         }
 
         void Delivered(FrameContext f, PlayerInfo player)
