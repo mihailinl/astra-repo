@@ -27,8 +27,10 @@ namespace Astra.Repo.Shared
             public float[] StartRings;
             /// <summary>How many points on each ring.</summary>
             public int Directions;
+            /// <summary>Which of the mesh's areas the path may cross (Unity's area bits); 0: all of them.</summary>
+            public int AreaMask;
 
-            public static Options Default => new Options { Snap = 1.5f, MaxLength = 0, StartRings = new[] { 1.5f, 3f }, Directions = 8 };
+            public static Options Default => new Options { Snap = 1.5f, MaxLength = 0, StartRings = new[] { 1.5f, 3f }, Directions = 8, AreaMask = NavMesh.AllAreas };
         }
 
         static readonly NavMeshPath scratch = new NavMeshPath();
@@ -61,7 +63,7 @@ namespace Astra.Repo.Shared
 
         static bool Try(int agent, Vector3 from, Vector3 to, List<Vector3> corners, Options o)
         {
-            var filter = new NavMeshQueryFilter { agentTypeID = agent, areaMask = NavMesh.AllAreas };
+            var filter = new NavMeshQueryFilter { agentTypeID = agent, areaMask = o.AreaMask == 0 ? NavMesh.AllAreas : o.AreaMask };
             if (!NavMesh.SamplePosition(to, out var end, Mathf.Max(0.1f, o.Snap), filter)) return false;
             if (NavMesh.SamplePosition(from, out var start, Mathf.Max(0.1f, o.Snap), filter) && Ask(start.position, end.position, filter, corners, o))
             {
@@ -100,11 +102,12 @@ namespace Astra.Repo.Shared
             return l;
         }
 
-        /// <summary>The walkable spot of the mesh nearest <paramref name="p"/> within <paramref name="radius"/>.</summary>
-        public static bool Snap(Vector3 p, float radius, out Vector3 onMesh)
+        /// <summary>The walkable spot of the mesh nearest <paramref name="p"/> within <paramref name="radius"/>, on
+        /// the areas of <paramref name="areaMask"/> (all by default).</summary>
+        public static bool Snap(Vector3 p, float radius, out Vector3 onMesh, int areaMask = NavMesh.AllAreas)
         {
             onMesh = p;
-            if (NavMesh.SamplePosition(p, out var hit, radius, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(p, out var hit, radius, areaMask))
             {
                 onMesh = hit.position;
                 return true;
