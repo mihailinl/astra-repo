@@ -220,6 +220,29 @@ namespace Astra.Repo.Shared
             return false;
         }
 
+        /// <summary>
+        /// Whether one can walk straight from <paramref name="from"/> to <paramref name="to"/> on the mesh (of the
+        /// agent type that answered last, else of any): both within <paramref name="snap"/> of it, and the line
+        /// between crosses no edge (a wall, a door's frame, a corner). A body that goes straight at a point
+        /// through physics gets stuck where this is false.
+        /// </summary>
+        public static bool Straight(Vector3 from, Vector3 to, float snap)
+        {
+            if (lastAgent is int last && Straight(last, from, to, snap, out bool clear)) return clear;
+            for (int i = 0; i < NavMesh.GetSettingsCount(); i++)
+                if (Straight(NavMesh.GetSettingsByIndex(i).agentTypeID, from, to, snap, out clear)) return clear;
+            return true; // no mesh here: nothing to say against it
+        }
+
+        static bool Straight(int agent, Vector3 from, Vector3 to, float snap, out bool clear)
+        {
+            clear = true;
+            var filter = new NavMeshQueryFilter { agentTypeID = agent, areaMask = NavMesh.AllAreas };
+            if (!NavMesh.SamplePosition(from, out var a, snap, filter) || !NavMesh.SamplePosition(to, out var b, snap, filter)) return false;
+            clear = !NavMesh.Raycast(a.position, b.position, out _, filter);
+            return true;
+        }
+
         /// <summary>The walkable spot of the mesh nearest <paramref name="p"/> within <paramref name="radius"/>, on
         /// the areas of <paramref name="areaMask"/> (all by default).</summary>
         public static bool Snap(Vector3 p, float radius, out Vector3 onMesh, int areaMask = NavMesh.AllAreas)

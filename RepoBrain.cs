@@ -27,7 +27,8 @@ namespace AstraRepo
         /// which brings her to you at once when she is stuck (live check 2026-12-11: stuck behind the cart, she
         /// appeared beside him).</summary>
         const float CatchUpAt = 3.5f;
-        bool catchingUp;
+        bool catchingUp, straight = true;
+        float nextStraight;
 
         public RepoBrain(Orders orders, Work work, float heightShare)
         {
@@ -83,8 +84,18 @@ namespace AstraRepo
             // Far from you (after a job, left by a cart): along the level's paths, as for "come". The
             // stock follower goes straight at you and stops at whatever stands between (live check
             // 2026-12-11: she stayed by the cart after "stop", then walked into a chair).
+            // Also when the way to you is not straight (a door, a corner): the follower walked into the
+            // door's frame and the bumps along the walls until it brought her to you at once (live check
+            // 2026-12-11, the new gait: stuck at nearly every door, pressed into the doorway). Back to the
+            // follower once she is near and the way is straight again.
             float apart = new Vector3(her.Position.x - player.Feet.x, 0, her.Position.z - player.Feet.z).magnitude;
-            if (catchingUp || apart > CatchUpAt)
+            if (Time.time >= nextStraight)
+            {
+                nextStraight = Time.time + 0.2f;
+                straight = NavPath.Straight(her.Position, player.Feet, 1.5f);
+            }
+            if (catchingUp && apart < CatchUpAt - 1f && straight) catchingUp = false;
+            if (catchingUp || apart > CatchUpAt || (!straight && apart > ArriveDistance))
             {
                 catchingUp = !WalkUp(f, player);
                 return;
