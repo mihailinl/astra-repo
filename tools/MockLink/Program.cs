@@ -3,7 +3,7 @@
 //
 //   dotnet run --project tools/MockLink -- [--profile <the game's Astra profile>] [--grant all|none] [--force]
 //
-// It writes a link file into the profile (astra-link.json, valid for an hour; removed when it exits,
+// It writes a link file into the profile (link/astra-link.json, valid for an hour; removed when it exits,
 // if it is still the one it wrote). A link file already there is Astra's own: it refuses unless --force.
 // listens on 127.0.0.1, takes the game's hello, grants what --grant says (all by default) and prints
 // everything the game sends. Type on its console:
@@ -75,7 +75,11 @@ static class MockLink
             return 1;
         }
 
-        string linkFile = Path.Combine(profile, "astra-link.json");
+        // Where the launcher writes it since 0.6.1 (<profile>/link/), and the foundation looks first after
+        // ASTRA_LINK_FILE. A Play from Astra without a Link removes it: start this AFTER that Play, and
+        // the game from Steam with astra-gi.toml's [launch] args (README, "Check Astra Link").
+        string linkFile = Path.Combine(profile, "link", "astra-link.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(linkFile));
         if (File.Exists(linkFile) && Array.IndexOf(args, "--force") < 0)
         {
             Console.Error.WriteLine($"mock-link: {linkFile} exists (Astra's own, or a mock left behind): --force to replace it");

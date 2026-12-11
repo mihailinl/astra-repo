@@ -94,10 +94,15 @@ In the game, the plugin also logs once, at the first level, every name this buil
 the spec's own schemas, and that every name the plugin can hand the AI is in its enum.
 `tools/MockLink` stands in for Astra's Link socket: it writes a link file into the game's profile,
 grants everything and prints what the game sends, and you call the tools from its console
-(`call cart action=follow`, `call carry to=cart`, `call stop_work`). Start it before the game:
+(`call cart action=follow`, `call carry to=cart`, `call stop_work`). A Play from Astra without a Link
+removes any link file in the profile, so: press Play in Astra once (it writes the bridge's port and
+token into the profile), close the game, start MockLink, then start the game from Steam with the
+`[launch]` arguments of `astra-gi.toml`:
 
 ```bash
 dotnet run --project tools/MockLink -- [--profile <the game's Astra profile>] [--grant all|none] [--force]
+"<Steam>/steam.exe" -applaunch 3241660 --doorstop-enabled true \
+  --doorstop-target-assembly "<the game's Astra profile>/BepInEx/core/BepInEx.Preloader.dll"
 ```
 
 ## Rules of the road
