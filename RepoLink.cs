@@ -416,7 +416,7 @@ namespace AstraRepo
             log.LogInfo($"Astra Link for R.E.P.O.: she lifts it with you ({thing.name}{(v != null ? $", ${Valuables.Value(v)}" : "")}, {mass:0.0} kg)");
             var d = new LinkData().Set("started", true);
             if (v != null) d.Set("value", Valuables.Value(v)).Set("size", Valuables.Size(v));
-            return LinkResult.Done(d.Set("distance_m", (float)System.Math.Round(far, 1)));
+            return LinkResult.Done(d.Set("distance_m", Round1(far)));
         }
 
         LinkResult Carry(string to)
