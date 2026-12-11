@@ -188,7 +188,9 @@ namespace AstraRepo
                 for (int i = 0; i < 12; i++)
                 {
                     var c = p + Quaternion.Euler(0, i * 30f, 0) * Vector3.forward * r;
-                    if (!NavPath.Floor(c, 0.6f, out var m)) continue;
+                    // The floor below the ring, not at his height: up on crates every ring point was over
+                    // 0.6 m above the floor and none was found (live check 2026-12-11).
+                    if (!NavPath.Floor(c, 2.5f, out var m) || Flat(m - c) > 0.6f || m.y > p.y + 0.4f) continue;
                     float d = Vector3.Distance(m, p);
                     if (d >= best) continue;
                     // Seen: the chest or the head of one standing there (to a point half a metre up, the
