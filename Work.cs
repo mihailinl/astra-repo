@@ -149,7 +149,7 @@ namespace AstraRepo
             if (NavPath.Floor(feet, 0.6f, out var under) && Mathf.Abs(under.y - feet.y) < 0.4f) { stand = feet; how = null; }
             else if (FloorSeenFrom(feet, feet + Vector3.up * 1.2f, 5f, out var seen)) { stand = seen; how = "the nearest floor he sees"; }
             else if (NavPath.Floor(feet, 5f, out var near)) { stand = near; how = "the nearest floor (none he sees)"; }
-            else { stand = feet; how = "no floor within 5 m"; }
+            else { stand = feet; how = null; } // no floor near: the truck, the lobby, a level still loading
             if (how != null && !(Vector3.Distance(stand, standLogged) < 0.5f))
             {
                 standLogged = stand;
