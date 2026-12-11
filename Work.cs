@@ -290,7 +290,9 @@ namespace AstraRepo
             // then the nearest that is, within 5 m, and that you can see: the nearest alone was once behind
             // the wall of his room (live check 2026-12-11: he stood on a bed).
             var feet = player.Feet;
-            if (NavPath.Floor(feet, 2f, out _)) return feet;
+            // On the floor only when the mesh is right under the feet: on crates in a corner the mesh within
+            // 2 m was the next room's, and the cart went there again (live check 2026-12-11).
+            if (NavPath.Floor(feet, 0.6f, out var under) && Mathf.Abs(under.y - feet.y) < 0.4f) return feet;
             if (Job.FloorSeenFrom(feet, feet + Vector3.up * 1.2f, 5f, out var seen)) return seen;
             if (NavPath.Floor(feet, 5f, out var near)) return near;
             return feet;
@@ -894,6 +896,9 @@ namespace AstraRepo
                 case Phase.Lift:
                 {
                     var com = body.worldCenterOfMass;
+                    // Stands on the level's floor, not on what she lifts: drawn out from a lower shelf
+                    // under her feet, a calculator lifted her with it, 8 m up (live check 2026-12-11).
+                    Stand(f, her, at);
                     // High up (a shelf over her head): she steps back while she takes it, so that what she
                     // lowers comes down in front of the shelf, not onto it (live check 2026-12-11: a kettle
                     // from a 2.9 m shelf, pulled down toward her chest under it, caught and lost value).
@@ -905,9 +910,7 @@ namespace AstraRepo
                         float off = Flat(back - her.Position);
                         var face = FlatDir(at - her.Position);
                         if (off > 0.05f) Walker.Place(f, her.Position + FlatDir(back - her.Position) * Mathf.Min(off, 1.2f * f.DeltaTime), face, 6f);
-                        else f.Hold(at);
                     }
-                    else f.Hold(at);
                     bool under = false;
                     if (!raised)
                     {
@@ -1281,6 +1284,15 @@ namespace AstraRepo
             for (int i = 0; i < n; i++)
                 if (touching[i].attachedRigidbody != body) names.Add(touching[i].name);
             return names.Count == 0 ? "nothing" : string.Join(", ", names);
+        }
+
+        /// <summary>She stands where she is, on the level's mesh floor (never on a thing the physics moves),
+        /// facing <paramref name="at"/>.</summary>
+        static void Stand(FrameContext f, Her her, Vector3 at)
+        {
+            var p = her.Position;
+            if (NavPath.Floor(p, 1.5f, out var floor)) p.y = floor.y;
+            Walker.Place(f, p, FlatDir(at - p), 6f);
         }
 
         /// <summary>Gives up on what she holds: set down first when it is up in the air (<see cref="Phase.PutBack"/>).</summary>
