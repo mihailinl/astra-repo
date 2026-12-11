@@ -616,7 +616,7 @@ namespace AstraRepo
     {
         public enum Dest { Cart, Extraction, Player }
 
-        enum Phase { ToItem, WaitRelease, Lift, Haul, Over, Down, Settle }
+        enum Phase { ToItem, WaitRelease, Lift, Haul, Over, Down, Settle, PutBack }
 
         /// <summary>Her pace to an item, metres a second.</summary>
         const float WalkPace = 3f;
@@ -657,8 +657,9 @@ namespace AstraRepo
         readonly List<Vector3> corners = new List<Vector3>();
         Vector3 holdAt, hand;
         /// <summary>Lifting: it is up at her chest's height, now on to her.</summary>
-        bool raised, outOver;
-        Vector3 liftFrom, outDir, drawTo;
+        bool raised, outOver, outWayKnown;
+        Vector3 liftFrom, outDir, drawTo, outWay;
+        string putBackWhy;
 
         public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
         {
@@ -751,9 +752,9 @@ namespace AstraRepo
                 ItemFailed(body == null ? "it has no body" : "it broke");
                 return;
             }
-            if (Time.time - itemAt > ItemTimeout)
+            if (Time.time - itemAt > ItemTimeout && phase != Phase.PutBack)
             {
-                ItemFailed("it took too long");
+                GiveUp("it took too long");
                 return;
             }
             var her = f.Her;
@@ -800,6 +801,7 @@ namespace AstraRepo
                         liftFrom = body.worldCenterOfMass;
                         outDir = FlatDir(her.Position - liftFrom);
                         drawTo = liftFrom + outDir * 0.5f;
+                        outWayKnown = false;
                         Go(Phase.Lift);
                     }
                     return;
@@ -853,7 +855,14 @@ namespace AstraRepo
                         var toHer = FlatDir(her.Position - liftFrom);
                         if (under)
                         {
-                            drawTo = new Vector3(com.x, liftFrom.y + 0.05f, com.z) + toHer * 0.4f;
+                            // The way out from under: toward her, unless a side is clear sooner (a thing on a
+                            // shelving unit's lower shelf, reached from its end, comes out at the front).
+                            if (!outWayKnown)
+                            {
+                                outWay = OutWay(com, toHer, Mathf.Max(0.6f, holdAt.y + 0.3f - com.y));
+                                outWayKnown = true;
+                            }
+                            drawTo = new Vector3(com.x, liftFrom.y + 0.05f, com.z) + outWay * 0.4f;
                             carry.Target = drawTo;
                         }
                         else
@@ -886,7 +895,7 @@ namespace AstraRepo
                         }
                     }
                     if (InPhase > (high ? 9f : 6f))
-                        ItemFailed($"it did not lift (gap {carry.Gap:0.00} m{(raised ? "" : under ? ", drawing it out from under something" : ", drawing it out")}; "
+                        GiveUp($"it did not lift (gap {carry.Gap:0.00} m{(raised ? "" : under ? ", drawing it out from under something" : ", drawing it out")}; "
                             + $"moved {Vector3.Distance(com, liftFrom):0.00} m, from {liftFrom} toward {carry.Target}, her at {her.Position}"
                             + $"{(body.isKinematic ? ", kinematic" : "")}{(body.useGravity ? "" : ", no gravity")}, {body.mass:0.0} kg)");
                     return;
@@ -898,13 +907,13 @@ namespace AstraRepo
                     {
                         // Her way keeps what she holds off the walls: it is in front of her, as wide as it is.
                         float clear = Mathf.Clamp(halfWidth + 0.3f, 0.45f, 1f);
-                        if (!Route(her.Position, target, corners, Reach * 8, clear)) { ItemFailed($"no way from her to where it goes ({Flat(target - her.Position):0.0} m)"); return; }
+                        if (!Route(her.Position, target, corners, Reach * 8, clear)) { GiveUp($"no way from her to where it goes ({Flat(target - her.Position):0.0} m)"); return; }
                         way.Set(corners);
                     }
                     carry.Target = holdAt;
                     // She waits for what she carries when it lags behind (it caught on something).
                     float pace = carry.Gap > 1.0f ? 0 : carry.Using.MaxSpeed * 0.85f;
-                    if (carry.Gap > 3f && InPhase > 2f) { ItemFailed($"it fell behind ({carry.Gap:0.0} m)"); return; }
+                    if (carry.Gap > 3f && InPhase > 2f) { GiveUp($"it fell behind ({carry.Gap:0.0} m)"); return; }
                     if (way.Step(f, pace) || Flat(her.Position - target) < arriveWithin) Go(Phase.Over);
                     return;
                 }
@@ -942,6 +951,22 @@ namespace AstraRepo
                         carry.Release();
                         Go(Phase.Settle);
                     }
+                    return;
+                }
+                case Phase.PutBack:
+                {
+                    // Given up while she holds it: set down where it is, not dropped (live check 2026-12-11:
+                    // a calculator she could not get out was let go in the air and lost value).
+                    f.Hold(at);
+                    var b = Valuables.BoundsOf(item);
+                    float below = GapBelow(b.center, b.min.y);
+                    if (float.IsInfinity(below) || (below < 0.04f && carry.Speed < 0.2f) || InPhase > 3f)
+                    {
+                        ItemFailed(putBackWhy);
+                        return;
+                    }
+                    var c = body.worldCenterOfMass;
+                    carry.Target = new Vector3(c.x, c.y - (below - 0.02f), c.z);
                     return;
                 }
                 case Phase.Settle:
@@ -1076,6 +1101,49 @@ namespace AstraRepo
 
         /// <summary>This item could not be brought: collecting goes on with another (up to
         /// <see cref="FailuresInARow"/>), one item ends failed.</summary>
+        /// <summary>Gives up on what she holds: set down first when it is up in the air (<see cref="Phase.PutBack"/>).</summary>
+        void GiveUp(string why)
+        {
+            if (phase != Phase.PutBack && carry.Body != null && item != null)
+            {
+                var b = Valuables.BoundsOf(item);
+                if (GapBelow(b.center, b.min.y) > 0.04f)
+                {
+                    Plugin.Log?.LogInfo($"carry: setting {item.name} down before giving up: {why}");
+                    putBackWhy = why;
+                    Go(Phase.PutBack);
+                    return;
+                }
+            }
+            ItemFailed(why);
+        }
+
+        /// <summary>The way out from under whatever is over a thing at <paramref name="com"/>: of eight
+        /// directions (the first <paramref name="toHer"/>), the one where nothing is over it soonest, with
+        /// nothing in the way to there (a wall, a shelving unit's side).</summary>
+        static Vector3 OutWay(Vector3 com, Vector3 toHer, float upTo)
+        {
+            var best = toHer;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < 8; i++)
+            {
+                var dir = Quaternion.Euler(0, i * 45f, 0) * toHer;
+                for (float d = 0.3f; d <= 1.5f; d += 0.3f)
+                {
+                    if (Physics.Raycast(com + Vector3.up * 0.05f, dir, d, SightMask, QueryTriggerInteraction.Ignore)) break;
+                    if (Physics.Raycast(com + dir * d, Vector3.up, upTo, SightMask, QueryTriggerInteraction.Ignore)) continue;
+                    float score = d + (i == 0 ? 0f : 0.15f);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = dir;
+                    }
+                    break;
+                }
+            }
+            return best;
+        }
+
         void ItemFailed(string why, bool skipOnly = false)
         {
             Plugin.Log?.LogInfo($"carry: gave up on {(item != null ? item.name : "it")}: {why}");
