@@ -174,7 +174,11 @@ namespace AstraRepo
                     if (!NavPath.Floor(c, 0.6f, out var m)) continue;
                     float d = Vector3.Distance(m, p);
                     if (d >= best) continue;
-                    if (Physics.Linecast(eye, m + Vector3.up * 0.5f, SightMask, QueryTriggerInteraction.Ignore)) continue;
+                    // Seen: the chest or the head of one standing there (to a point half a metre up, the
+                    // desks and the crates of a room hid every floor around him on a table, live check
+                    // 2026-12-11).
+                    if (Physics.Linecast(eye, m + Vector3.up * 1.0f, SightMask, QueryTriggerInteraction.Ignore)
+                        && Physics.Linecast(eye, m + Vector3.up * 1.6f, SightMask, QueryTriggerInteraction.Ignore)) continue;
                     best = d;
                     floor = m;
                 }
