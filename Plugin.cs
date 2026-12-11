@@ -83,6 +83,8 @@ namespace AstraRepo
 
         void FixedUpdate() => work?.Fixed(UnityEngine.Time.fixedDeltaTime);
 
+        void LateUpdate() => GrabBeam.Draw(work);
+
         void OnApplicationQuit() => repoLink?.Quit();
     }
 }

@@ -42,6 +42,15 @@ namespace AstraRepo
 
         public bool Carrying => job is CarryJob c && c.Holding;
 
+        /// <summary>Her grab beam's three points while she holds something (<see cref="GrabBeam"/>): her hand,
+        /// the point it is pulled to, and the thing.</summary>
+        public bool Beam(out Vector3 hand, out Vector3 bend, out Vector3 at)
+        {
+            if (job is CarryJob c) return c.Beam(out hand, out bend, out at);
+            hand = bend = at = Vector3.zero;
+            return false;
+        }
+
         public void Start(Job next)
         {
             Stop(tell: false);
@@ -119,15 +128,28 @@ namespace AstraRepo
         /// <summary>A way from <paramref name="from"/> to <paramref name="to"/> on the level's mesh, keeping
         /// <paramref name="clearance"/> metres off its edges (<see cref="NavPath.Options.Clearance"/>); a
         /// straight line when there is none and the two are close.</summary>
+        static float nextExplain;
+        static int sightMask = -1;
+        /// <summary>The level's static geometry, which hides the goal from the end of a part of a way.</summary>
+        static int SightMask => sightMask >= 0 ? sightMask : sightMask = LayerMask.GetMask("Default");
+
         protected static bool Route(Vector3 from, Vector3 to, List<Vector3> corners, float maxLength, float clearance = 0f)
         {
             var o = NavPath.Options.Default;
             o.Snap = 2f;
             o.MaxLength = maxLength;
             o.Clearance = clearance;
+            // R.E.P.O.'s mesh stops at door thresholds: a way that ends just short of the goal, the goal in
+            // sight past the threshold, is taken.
+            o.Partial = 2.5f;
+            o.PartialSight = SightMask;
             if (NavPath.Find(from, to, corners, o)) return true;
+            if (Time.time >= nextExplain)
+            {
+                nextExplain = Time.time + 5f;
+                Plugin.Log?.LogInfo($"no way on the mesh ({Flat(to - from):0.0} m{(Flat(to - from) > 6f ? "" : ", straight")}): {NavPath.Explain(from, to, o)}");
+            }
             if (Flat(to - from) > 6f) return false;
-            if (clearance > 0f) Plugin.Log?.LogInfo($"no way on the mesh for the cart ({Flat(to - from):0.0} m): straight");
             corners.Clear();
             corners.Add(from);
             corners.Add(to);
@@ -179,7 +201,9 @@ namespace AstraRepo
         readonly List<Vector3> corners = new List<Vector3>();
 
         public bool AtHandle { get; private set; }
-        float started, nextPath, lostSince = -1;
+        float started, nextPath, lostSince = -1, noWaySince = -1;
+        /// <summary>How long she goes on without a way before she gives up, seconds.</summary>
+        const float NoWayFor = 3f;
         Vector3 pathGoal;
         bool wantMove;
         Vector3 stuckFrom;
@@ -285,16 +309,27 @@ namespace AstraRepo
                 stuckFrom = at;
                 return;
             }
-            if (!cartWay.HasPath || cartWay.Done || Time.time >= nextPath && Flat(goal - pathGoal) > 1.5f)
+            if (Time.time >= nextPath && (!cartWay.HasPath || cartWay.Done || Flat(goal - pathGoal) > 1.5f))
             {
-                if (!Route(at, goal, corners, MaxPath, Clearance))
-                {
-                    Ended = What == Kind.Follow ? Work.End.too_far : Work.End.failed;
-                    return;
-                }
-                cartWay.Set(corners);
-                pathGoal = goal;
                 nextPath = Time.time + 1f;
+                if (Route(at, goal, corners, MaxPath, Clearance))
+                {
+                    cartWay.Set(corners);
+                    pathGoal = goal;
+                    noWaySince = -1;
+                }
+                else
+                {
+                    // No way this time: the old one is kept and asked again in a second; only after
+                    // NoWayFor without one does she give up.
+                    if (noWaySince < 0) noWaySince = Time.time;
+                    else if (Time.time - noWaySince > NoWayFor)
+                    {
+                        Ended = What == Kind.Follow ? Work.End.too_far : Work.End.failed;
+                        return;
+                    }
+                    if (!cartWay.HasPath || cartWay.Done) return;
+                }
             }
             // Headway: a cart that has not moved half a metre in StuckAfter gets a new path; one that is
             // stuck for GiveUpAfter in all is left where it is.
@@ -397,7 +432,15 @@ namespace AstraRepo
         readonly RigidbodyCarry carry = new RigidbodyCarry();
         readonly Walker way = new Walker();
         readonly List<Vector3> corners = new List<Vector3>();
-        Vector3 holdAt;
+        Vector3 holdAt, hand;
+
+        public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
+        {
+            from = hand;
+            bend = holdAt;
+            at = body != null ? body.worldCenterOfMass : Vector3.zero;
+            return carry.Holding && body != null && item != null;
+        }
         bool wayToItem;
 
         public override string Task => collect ? "collecting" : "carrying";
@@ -528,6 +571,9 @@ namespace AstraRepo
             }
             float chest = Mathf.Max(0.9f, halfHeight + 0.75f);
             holdAt = her.Position + her.Facing.normalized * (0.7f + halfHeight * 0.5f) + Vector3.up * chest;
+            // Her right hand, held out a little: where her beam starts.
+            var facing = FlatDir(her.Facing);
+            hand = her.Position + Vector3.up * 1.0f + facing * 0.3f + Vector3.Cross(Vector3.up, facing) * 0.18f;
             switch (phase)
             {
                 case Phase.Lift:
@@ -662,6 +708,7 @@ namespace AstraRepo
                 Ended = Work.End.nothing_left;
                 return;
             }
+            Plugin.Log?.LogInfo($"collect: next {next.name} (${Valuables.Value(next)}, {Flat(Valuables.Centre(next) - f.Her.Position):0.0} m; {Valuables.HowKnown(next)})");
             Begin(next);
         }
 

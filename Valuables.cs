@@ -144,6 +144,10 @@ namespace AstraRepo
 
         public static bool Known(Component v) => Discovered.Get(v) || seen.Contains(v.GetInstanceID());
 
+        /// <summary>How she knows of it, for the log: the game marked it found, or she saw it herself.</summary>
+        public static string HowKnown(Component v) =>
+            Discovered.Get(v) ? "found in the game" : seen.Contains(v.GetInstanceID()) ? "she saw it" : "unknown";
+
         /// <summary>Known, whole, not in a cart, not in the open extraction zone, not in anyone's hands: the
         /// loot still to bring.</summary>
         public static bool Loose(Component v) =>

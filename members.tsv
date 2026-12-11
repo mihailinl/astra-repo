@@ -34,6 +34,9 @@ PhysGrabber                 currentlyLookingAtPhysGrabObject    instance  PhysGr
 PhysGrabber                 grabbedPhysGrabObject               instance  PhysGrabObject
 PhysGrabber                 grabbed                             instance  Boolean
 PhysGrabber                 grabStrength                        instance  Single
+PhysGrabber                 physGrabBeam                        instance  GameObject
+PhysGrabBeam                scrollSpeed                         instance  Vector2
+PhysGrabBeam                CurveStrength                       instance  Single
 CameraUtils                 Instance                            static    CameraUtils
 CameraUtils                 MainCamera                          instance  Camera
 

@@ -33,6 +33,14 @@ namespace Astra.Repo.Shared
             /// For something wider than the creatures the mesh was baked for (a pushed cart): its sides stay
             /// off walls and door frames. Where the way is narrower, the path keeps to its middle.</summary>
             public float Clearance;
+            /// <summary>When the mesh holds no whole way, a part of one is taken if it ends within this many metres
+            /// of the goal and the goal is in sight from there (<see cref="PartialSight"/>): the goal is then its
+            /// last point, straight on from where the part ends. For a mesh that stops at door thresholds. 0: whole
+            /// ways only.</summary>
+            public float Partial;
+            /// <summary>The layers that hide the goal from a part's end (<see cref="Partial"/>), a level's static
+            /// geometry; 0: the part is taken without looking.</summary>
+            public int PartialSight;
 
             public static Options Default => new Options { Snap = 1.5f, MaxLength = 0, StartRings = new[] { 1.5f, 3f }, Directions = 8, AreaMask = NavMesh.AllAreas };
         }
@@ -135,10 +143,45 @@ namespace Astra.Repo.Shared
         static bool Ask(Vector3 a, Vector3 b, NavMeshQueryFilter filter, List<Vector3> corners, Options o)
         {
             corners.Clear();
-            if (!NavMesh.CalculatePath(a, b, filter, scratch) || scratch.status != NavMeshPathStatus.PathComplete) return false;
+            if (!NavMesh.CalculatePath(a, b, filter, scratch) || scratch.status == NavMeshPathStatus.PathInvalid) return false;
             corners.AddRange(scratch.corners);
             if (corners.Count == 0) return false;
+            if (scratch.status != NavMeshPathStatus.PathComplete)
+            {
+                // A part: taken only when it ends near the goal, the goal in sight (Options.Partial).
+                var end = corners[corners.Count - 1];
+                if (o.Partial <= 0f || Vector3.Distance(end, b) > o.Partial) return false;
+                if (o.PartialSight != 0 && Physics.Linecast(end + Vector3.up * 0.5f, b + Vector3.up * 0.5f, o.PartialSight, QueryTriggerInteraction.Ignore))
+                    return false;
+                corners.Add(b);
+            }
             return o.MaxLength <= 0 || Length(corners) <= o.MaxLength;
+        }
+
+        /// <summary>
+        /// Why <see cref="Find"/> found nothing, for a log: for every agent type the mesh was baked for, whether
+        /// the start and the goal are on it and how far they were moved to it, and what a path between them is.
+        /// </summary>
+        public static string Explain(Vector3 from, Vector3 to, Options o)
+        {
+            var sb = new System.Text.StringBuilder();
+            int count = NavMesh.GetSettingsCount();
+            if (count == 0) return "no mesh";
+            for (int i = 0; i < count; i++)
+            {
+                var settings = NavMesh.GetSettingsByIndex(i);
+                var filter = new NavMeshQueryFilter { agentTypeID = settings.agentTypeID, areaMask = o.AreaMask == 0 ? NavMesh.AllAreas : o.AreaMask };
+                sb.Append(i > 0 ? "; " : "").Append("agent ").Append(settings.agentTypeID).Append(" r").Append(settings.agentRadius.ToString("0.00"));
+                bool s = NavMesh.SamplePosition(from, out var start, Mathf.Max(0.1f, o.Snap), filter);
+                bool e = NavMesh.SamplePosition(to, out var end, Mathf.Max(0.1f, o.Snap), filter);
+                sb.Append(s ? $" start +{Vector3.Distance(from, start.position):0.0}" : " start off").Append(e ? $" goal +{Vector3.Distance(to, end.position):0.0}" : " goal off");
+                if (!s || !e) continue;
+                if (!NavMesh.CalculatePath(start.position, end.position, filter, scratch)) { sb.Append(" no path"); continue; }
+                sb.Append(' ').Append(scratch.status);
+                var c = scratch.corners;
+                if (c.Length > 0) sb.Append($", ends {Vector3.Distance(c[c.Length - 1], end.position):0.0} m short");
+            }
+            return sb.ToString();
         }
 
         /// <summary>The length of a path, metres.</summary>
