@@ -658,7 +658,7 @@ namespace AstraRepo
         Vector3 holdAt, hand;
         /// <summary>Lifting: it is up at her chest's height, now on to her.</summary>
         bool raised, outOver;
-        Vector3 liftFrom, outDir;
+        Vector3 liftFrom, outDir, drawTo;
 
         public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
         {
@@ -799,6 +799,7 @@ namespace AstraRepo
                         outOver = false;
                         liftFrom = body.worldCenterOfMass;
                         outDir = FlatDir(her.Position - liftFrom);
+                        drawTo = liftFrom + outDir * 0.5f;
                         Go(Phase.Lift);
                     }
                     return;
@@ -844,11 +845,23 @@ namespace AstraRepo
                         // (only sliding when something is right over it: a table top, a window's head), as
                         // high as her chest when it lies lower. Pulled straight at her chest, a thing on a
                         // shelf or under a table catches on the edge (live check 2026-12-11).
-                        under = Physics.Raycast(com, Vector3.up, 0.6f, SightMask, QueryTriggerInteraction.Ignore);
+                        // "Over it" reaches as high as it is lifted to: a table top 0.7 m over a thing on the
+                        // floor, a shelf over one on a table, were missed by a 0.6 m look, and it was pulled up
+                        // into them (live check 2026-12-11: a calculator, a USB stick). While something is over
+                        // it, it slides on toward her, out from under.
+                        under = Physics.Raycast(com, Vector3.up, Mathf.Max(0.6f, holdAt.y + 0.3f - com.y), SightMask, QueryTriggerInteraction.Ignore);
                         var toHer = FlatDir(her.Position - liftFrom);
-                        float y = under ? liftFrom.y + 0.05f : Mathf.Max(liftFrom.y + 0.15f, holdAt.y);
-                        carry.Target = new Vector3(liftFrom.x, y, liftFrom.z) + toHer * 0.5f;
-                        if (carry.Gap < 0.2f) raised = true;
+                        if (under)
+                        {
+                            drawTo = new Vector3(com.x, liftFrom.y + 0.05f, com.z) + toHer * 0.4f;
+                            carry.Target = drawTo;
+                        }
+                        else
+                        {
+                            float y = Mathf.Max(liftFrom.y + 0.15f, holdAt.y);
+                            carry.Target = new Vector3(drawTo.x, y, drawTo.z);
+                            if (carry.Gap < 0.2f) raised = true;
+                        }
                     }
                     else
                     {
