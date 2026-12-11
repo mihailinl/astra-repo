@@ -516,6 +516,7 @@ namespace AstraRepo
         Vector3 holdAt, hand;
         /// <summary>Lifting: it is up at her chest's height, now on to her.</summary>
         bool raised;
+        Vector3 liftFrom;
 
         public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
         {
@@ -639,6 +640,7 @@ namespace AstraRepo
                     {
                         carry.Take(body, Gentle(item));
                         raised = false;
+                        liftFrom = body.worldCenterOfMass;
                         Go(Phase.Lift);
                     }
                     return;
@@ -677,7 +679,10 @@ namespace AstraRepo
                         carry.Target = holdAt;
                     }
                     if (raised && carry.Gap < 0.3f) Go(Phase.Haul);
-                    else if (InPhase > 6f) ItemFailed($"it did not lift (gap {carry.Gap:0.00} m{(under ? ", something over it" : raised ? "" : ", not up yet")})");
+                    else if (InPhase > 6f)
+                        ItemFailed($"it did not lift (gap {carry.Gap:0.00} m{(under ? ", something over it" : raised ? "" : ", not up yet")}; "
+                            + $"moved {Vector3.Distance(com, liftFrom):0.00} m, from {liftFrom} toward {carry.Target}, her at {her.Position}"
+                            + $"{(body.isKinematic ? ", kinematic" : "")}{(body.useGravity ? "" : ", no gravity")}, {body.mass:0.0} kg)");
                     return;
                 }
                 case Phase.Haul:
