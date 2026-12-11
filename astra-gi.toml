@@ -8,6 +8,10 @@ authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-repo"
 
+[integration.description]          # what she does in this game, shown in Games (en required, <= 600)
+en = 'Follows you, waits where you leave her or comes when called. On request she pushes the cart after you, to you or to an extraction point, gently gathers the valuables you found into it, carries what you look at and helps you lift heavy things. Says what is left to the goal, where the cart, the exit and the nearest loot are, and what the thing you look at is worth. In Games turn on "AI may act"; the cart and items also need "She may act in the game".'
+ru = "Ходит за тобой, ждёт на месте или подходит по зову. По просьбе возит тележку за тобой, к тебе или к точке выгрузки, бережно собирает в неё найденные ценности, несёт то, на что ты смотришь, и помогает поднять тяжёлое. Скажет, сколько осталось до цели, где тележка, выход и ближняя ценность, и сколько стоит вещь, на которую ты смотришь. Включи в «Играх» «ИИ может действовать»; тележка и вещи — ещё «Она может действовать в игре»."
+
 # The mod loader's proxy this places in the game's folder (the [[files]] row for winhttp.dll below).
 [integration.loader]
 proxies = ["winhttp.dll"]
