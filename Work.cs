@@ -489,6 +489,8 @@ namespace AstraRepo
         /// <summary>The heaviest she lifts with a grab of strength 1 (it grows with your strength upgrades),
         /// kg. To tune in the game.</summary>
         public const float MaxMassPerStrength = 4.5f;
+        /// <summary>The highest above the floor she stands on that she takes a thing from, metres.</summary>
+        const float ReachUp = 2.5f;
         /// <summary>How long one item may take, seconds.</summary>
         const float ItemTimeout = 45f;
         /// <summary>Items in a row she could not bring before collecting gives up.</summary>
@@ -630,6 +632,13 @@ namespace AstraRepo
                         return;
                     }
                     var spot = at - FlatDir(at - her.Position) * 0.8f;
+                    // Up on a high shelf or a ledge: she stands on the floor below and reaches up with her
+                    // beam, as you would; out of reach above 2.5 m.
+                    if (!NavPath.Floor(spot, 1.2f, out _) && NavPath.Floor(spot, 3f, out var below))
+                    {
+                        if (at.y - below.y > ReachUp) { ItemFailed($"it is {at.y - below.y:0.0} m above the floor she can stand on"); return; }
+                        spot = below;
+                    }
                     if (!wayToItem)
                     {
                         if (!Route(her.Position, spot, corners, Reach * 3)) { ItemFailed($"no way from her to it ({Flat(spot - her.Position):0.0} m, her {her.Position}, it {at})"); return; }
@@ -810,7 +819,9 @@ namespace AstraRepo
             var next = PickNext(f.Her.Position, player.Feet);
             if (next == null)
             {
-                Ended = Work.End.nothing_left;
+                // Nothing brought, and what there was she could not bring: that is a failure, not an
+                // empty room (the AI would otherwise say there was nothing to collect).
+                Ended = Progress == 0 && skipped.Count > 0 && failuresInARow > 0 ? Work.End.failed : Work.End.nothing_left;
                 return;
             }
             Plugin.Log?.LogInfo($"collect: next {next.name} (${Valuables.Value(next)}, {Flat(Valuables.Centre(next) - f.Her.Position):0.0} m; {Valuables.HowKnown(next)})");
