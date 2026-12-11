@@ -40,13 +40,14 @@ namespace AstraRepo
 
         public bool PushingCart => job is CartJob c && c.AtHandle;
 
-        public bool Carrying => job is CarryJob c && c.Holding;
+        public bool Carrying => job is CarryJob c && c.Holding || job is LiftJob l && l.Helping;
 
         /// <summary>Her grab beam's three points while she holds something (<see cref="GrabBeam"/>): her hand,
         /// the point it is pulled to, and the thing.</summary>
         public bool Beam(out Vector3 hand, out Vector3 bend, out Vector3 at)
         {
             if (job is CarryJob c) return c.Beam(out hand, out bend, out at);
+            if (job is LiftJob l) return l.Beam(out hand, out bend, out at);
             hand = bend = at = Vector3.zero;
             return false;
         }
@@ -476,6 +477,125 @@ namespace AstraRepo
     /// lifts it in front of her (<see cref="RigidbodyCarry"/>: a spring toward a point before her, capped
     /// speed and acceleration, slower for what breaks easily), walks there with it, sets it down and lets go.
     /// </summary>
+    /// <summary>
+    /// Lifting together: you hold a valuable too heavy for one, she takes its other side with her beam. Two
+    /// players' grabs add up in R.E.P.O. (each pulls with the force of its strength, the thing's mass
+    /// against them all); hers is a second grab as strong as yours: while both hold it, the game's own mass
+    /// override (as for a handled cart) makes it as light to your grab as half of it. She stands beside it,
+    /// on your right; you let go, she lets go.
+    /// </summary>
+    sealed class LiftJob : Job
+    {
+        /// <summary>How long you may let go before it is over, seconds.</summary>
+        const float LetGoFor = 1.0f;
+        /// <summary>How near the thing she must be for her beam to reach it, metres.</summary>
+        const float BeamReach = 3f;
+        /// <summary>How long she may take to get to it, seconds.</summary>
+        const float GetThereIn = 12f;
+        const float WalkPace = 3.5f;
+
+        readonly Component item, grabObject;
+        readonly Rigidbody body;
+        readonly float mass;
+        readonly Walker way = new Walker();
+        readonly List<Vector3> corners = new List<Vector3>();
+        float started, letGoSince = -1, nextWay, helpedFor;
+        Vector3 hand;
+        bool reached;
+
+        public LiftJob(Component valuable)
+        {
+            item = valuable;
+            grabObject = Valuables.GrabObject(valuable);
+            body = Valuables.Body(valuable);
+            mass = Valuables.Mass(valuable);
+            started = Time.time;
+        }
+
+        public override string Task => "lifting_together";
+
+        /// <summary>Her beam is on it and both of you hold it.</summary>
+        public bool Helping { get; private set; }
+
+        public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
+        {
+            from = hand;
+            at = body != null ? body.worldCenterOfMass : Vector3.zero;
+            bend = Vector3.Lerp(from, at, 0.5f) + Vector3.up * 0.35f;
+            return Helping;
+        }
+
+        public override void Step(FrameContext f, PlayerInfo player)
+        {
+            if (item == null || body == null || Valuables.Broken(item))
+            {
+                Ended = Work.End.failed;
+                return;
+            }
+            bool youHold = RepoPlayer.HeldOrLookedAt(out bool held) is Component h && held && h == grabObject;
+            if (!youHold)
+            {
+                if (letGoSince < 0) letGoSince = Time.time;
+                else if (Time.time - letGoSince > LetGoFor)
+                {
+                    Plugin.Log?.LogInfo($"lift: you let go of {item.name} after {helpedFor:0} s together");
+                    Progress = helpedFor > 1f ? 1 : 0;
+                    Ended = helpedFor > 1f ? Work.End.done : Work.End.stopped;
+                    return;
+                }
+            }
+            else letGoSince = -1;
+
+            // Her place: beside it, on your right, a little nearer you than it is.
+            var at = body.worldCenterOfMass;
+            var away = FlatDir(at - player.Feet);
+            if (away == Vector3.zero) away = FlatDir(player.Forward);
+            var right = Vector3.Cross(Vector3.up, away);
+            var spot = new Vector3(at.x, player.Feet.y, at.z) + right * 1.3f - away * 0.4f;
+            if (NavPath.Floor(spot, 1.5f, out var onFloor)) spot = onFloor;
+            var her = f.Her;
+            if (Flat(her.Position - spot) > 0.6f)
+            {
+                if (Time.time >= nextWay || !way.HasPath || way.Done)
+                {
+                    nextWay = Time.time + 0.75f;
+                    if (Route(her.Position, spot, corners, 60f)) way.Set(corners);
+                }
+                if (way.HasPath && !way.Done) way.Step(f, WalkPace);
+                else Walker.Place(f, her.Position, FlatDir(at - her.Position), 8f);
+            }
+            else
+            {
+                way.Clear();
+                Walker.Place(f, spot, FlatDir(at - spot), 8f);
+            }
+            var facing = FlatDir(at - her.Position);
+            hand = her.Position + Vector3.up * 1.0f + facing * 0.3f + Vector3.Cross(Vector3.up, facing) * 0.18f;
+            bool near = Vector3.Distance(hand, at) < BeamReach;
+            if (near && !reached)
+            {
+                reached = true;
+                Plugin.Log?.LogInfo($"lift: her beam is on {item.name} ({mass:0.0} kg; to each of you {mass * 0.5f:0.0})");
+            }
+            if (!reached && Time.time - started > GetThereIn)
+            {
+                Plugin.Log?.LogInfo($"lift: could not get to {item.name} in {GetThereIn:0} s ({Flat(spot - her.Position):0.0} m left)");
+                Ended = Work.End.failed;
+                return;
+            }
+            Helping = near && youHold;
+            if (Helping) helpedFor += Time.deltaTime;
+        }
+
+        public override void Fixed(float dt)
+        {
+            // Every physics step while both hold it: the game drops the override 0.2 s after the last.
+            if (Helping) Carts.OverrideMass(grabObject, mass * 0.5f, 0.2f);
+        }
+
+        public override void Let() => Helping = false;
+    }
+
     sealed class CarryJob : Job
     {
         public enum Dest { Cart, Extraction, Player }

@@ -190,6 +190,13 @@ namespace AstraRepo
         }
 
         /// <summary>Make every lookup once, so a name this R.E.P.O. build lacks is reported.</summary>
+        /// <summary>The game's own mass override on a grab object for <paramref name="time"/> seconds (as for a
+        /// handled cart): a thing two hold is as light to each grab as half of it.</summary>
+        public static void OverrideMass(Component grabObject, float mass, float time)
+        {
+            if (grabObject != null) Repo.Do(OverrideMassM, grabObject, mass, time);
+        }
+
         public static void Probe() => _ = CanPush && OverrideMassM != null;
     }
 }

@@ -97,6 +97,13 @@ result = "astra/tools/carry.result.json"
 danger = "game"
 
 [[integration.link.tools]]
+name = "help_lift"
+description = "Lift with the player the heavy valuable they hold: you take its other side with your beam until they let go"
+params = "astra/tools/help_lift.json"
+result = "astra/tools/help_lift.result.json"
+danger = "game"
+
+[[integration.link.tools]]
 name = "stop_work"
 description = "Stop whatever you do for the player (the cart, collecting, carrying) at once"
 params = "astra/tools/stop_work.json"

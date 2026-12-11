@@ -30,7 +30,8 @@
         "idle",
         "pushing_cart",
         "collecting",
-        "carrying"
+        "carrying",
+        "lifting_together"
       ],
       "description": "What you are doing for the player"
     },

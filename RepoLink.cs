@@ -66,6 +66,7 @@ namespace AstraRepo
                 .Tool("cart", a => Game(() => CartOrder(a.Str("action"))))
                 .Tool("collect", a => Game(() => Collect(a.Str("around"), a.Num("max_items"))))
                 .Tool("carry", a => Game(() => Carry(a.Str("to"))))
+                .Tool("help_lift", _ => Game(HelpLift))
                 .Tool("stop_work", _ => StopWork("asked"))
                 .OnFrame(Step);
             // All of her game work ends the moment acts stops holding (link-v1.md §5, "Work never outlives
@@ -391,6 +392,28 @@ namespace AstraRepo
                 .Set("known_near", known)
                 .Set("max_items", want)
                 .Set("cart_m", Round1(Flat(cart.transform.position - orders.HerPosition))));
+        }
+
+        /// <summary>Lift together the valuable you hold (<see cref="LiftJob"/>): one too heavy for you alone, or
+        /// any you want help with; refused when even two could not lift it.</summary>
+        LinkResult HelpLift()
+        {
+            var player = RepoPlayer.Locate();
+            if (player == null) return LinkResult.Refuse(LinkRefusal.Busy);
+            var thing = RepoPlayer.HeldOrLookedAt(out bool held);
+            var v = thing != null && held ? Valuables.Of(thing) : null;
+            if (v == null) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+            if (Valuables.Mass(v) > 2f * CarryJob.MaxMassPerStrength * RepoPlayer.GrabStrength) return LinkResult.Refuse(LinkRefusal.ToolTooWeak);
+            float far = Flat(Valuables.Centre(v) - orders.HerPosition);
+            if (far > CarryJob.Reach) return LinkResult.Refuse(LinkRefusal.TooFar);
+            orders.Follow();
+            work.Start(new LiftJob(v));
+            log.LogInfo($"Astra Link for R.E.P.O.: she lifts it with you (${Valuables.Value(v)}, {Valuables.Size(v)}, {Valuables.Mass(v):0.0} kg)");
+            return LinkResult.Done(new LinkData()
+                .Set("started", true)
+                .Set("value", Valuables.Value(v))
+                .Set("size", Valuables.Size(v))
+                .Set("distance_m", (float)System.Math.Round(far, 1)));
         }
 
         LinkResult Carry(string to)
