@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "doing"
+  ],
+  "properties": {
+    "doing": {
+      "type": "string",
+      "enum": [
+        "follow",
+        "come",
+        "park",
+        "to_extraction"
+      ]
+    },
+    "cart_m": {
+      "type": "number",
+      "minimum": 0,
+      "description": "How far the cart was from you"
+    },
+    "cart_value": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "What lies in it"
+    },
+    "cart_items": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "was_pushing": {
+      "type": "boolean",
+      "description": "park: you were pushing it"
+    }
+  }
+}

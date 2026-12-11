@@ -1,0 +1,87 @@
+# Every name Astra for R.E.P.O. reads from the game, for astra-bepinex's check-game-members:
+#   dotnet run --project ../astra-bepinex/tools/check-game-members -- check "<R.E.P.O.>/REPO_Data/Managed" members.tsv
+# Run it after every R.E.P.O. update: a renamed member does not crash the plugin, it quietly reads as
+# its default (the plugin also names every miss once in BepInEx/LogOutput.log, at the first level).
+#
+# Not covered by this tool (it checks fields, properties and parameterless instance methods only), so
+# check them by hand after an update (read with check-game-members dump / MetadataLoadContext):
+#   SemiFunc.IsMultiplayer() SemiFunc.IsMasterClientOrSingleplayer() SemiFunc.RunIsLevel()
+#   SemiFunc.RunIsShop() SemiFunc.RunIsLobby() SemiFunc.LevelGenDone()      static, Boolean
+#   PhysGrabObject.OverrideMass(float, float)                                instance, Void
+# and that PhysGrabCart.AutoTurnOff() (patched by Carts.Patch) still turns a cart off every frame no
+# player holds it.
+#
+# prefer-assembly: Assembly-CSharp
+
+# The player (RepoPlayer)
+PlayerController            -                                   type      -
+PlayerController            instance                            static    PlayerController
+PlayerController            playerAvatarScript                  instance  PlayerAvatar
+PlayerController            CollisionController                 instance  PlayerCollisionController
+PlayerController            Crouching                           instance  Boolean
+PlayerController            Crawling                            instance  Boolean
+PlayerAvatar                deadSet                             instance  Boolean
+PlayerAvatar                isDisabled                          instance  Boolean
+PlayerAvatar                isSliding                           instance  Boolean
+PlayerAvatar                isTumbling                          instance  Boolean
+PlayerAvatar                isSprinting                         instance  Boolean
+PlayerAvatar                playerHealth                        instance  PlayerHealth
+PlayerHealth                health                              instance  Int32
+PlayerHealth                maxHealth                           instance  Int32
+PlayerCollisionController   Grounded                            instance  Boolean
+PhysGrabber                 instance                            static    PhysGrabber
+PhysGrabber                 currentlyLookingAtPhysGrabObject    instance  PhysGrabObject
+PhysGrabber                 grabbedPhysGrabObject               instance  PhysGrabObject
+PhysGrabber                 grabbed                             instance  Boolean
+PhysGrabber                 grabStrength                        instance  Single
+CameraUtils                 Instance                            static    CameraUtils
+CameraUtils                 MainCamera                          instance  Camera
+
+# The run, the round, the extraction points (RepoWorld)
+SemiFunc                    -                                   type      -
+GameDirector                instance                            static    GameDirector
+GameDirector                PlayerList                          instance  object
+RoundDirector               instance                            static    RoundDirector
+RoundDirector               haulGoal                            instance  Int32
+RoundDirector               currentHaul                         instance  Int32
+RoundDirector               extractionPoints                    instance  Int32
+RoundDirector               extractionPointsCompleted           instance  Int32
+RoundDirector               allExtractionPointsCompleted        instance  Boolean
+RoundDirector               extractionPointCurrent              instance  ExtractionPoint
+RoundDirector               extractionPointList                 instance  object
+RoundDirector               physGrabObjects                     instance  object
+RoundDirector               dollarHaulList                      instance  object
+ExtractionPoint             currentState                        instance  State
+ExtractionPoint             haulGoal                            instance  Int32
+ExtractionPoint             haulCurrent                         instance  Int32
+ExtractionPoint             isShop                              instance  Boolean
+ExtractionPoint             extractionArea                      instance  GameObject
+
+# The loot (Valuables)
+ValuableDirector            instance                            static    ValuableDirector
+ValuableDirector            valuableList                        instance  object
+ValuableObject              physGrabObject                      instance  PhysGrabObject
+ValuableObject              discovered                          instance  Boolean
+ValuableObject              dollarValueCurrent                  instance  Single
+ValuableObject              dollarValueOriginal                 instance  Single
+ValuableObject              volumeType                          instance  Type
+ValuableObject              durabilityPreset                    instance  Durability
+Durability                  fragility                           instance  Single
+PhysGrabObject              rb                                  instance  Rigidbody
+PhysGrabObject              dead                                instance  Boolean
+PhysGrabObject              playerGrabbing                      instance  object
+PhysGrabObject              massOriginal                        instance  Single
+PhysGrabObject              impactDetector                      instance  PhysGrabObjectImpactDetector
+PhysGrabObjectImpactDetector inCart                             instance  Boolean
+
+# The carts (Carts); cartActive is WRITTEN while she pushes one
+PhysGrabCart                handlePoint                         instance  Transform
+PhysGrabCart                inCart                              instance  Transform
+PhysGrabCart                rb                                  instance  Rigidbody
+PhysGrabCart                itemsInCart                         instance  object
+PhysGrabCart                itemsInCartCount                    instance  Int32
+PhysGrabCart                haulCurrent                         instance  Int32
+PhysGrabCart                isSmallCart                         instance  Boolean
+PhysGrabCart                physGrabObject                      instance  PhysGrabObject
+PhysGrabCart                cartActive                          instance  Boolean
+PhysGrabCart                AutoTurnOff                         method0   Void

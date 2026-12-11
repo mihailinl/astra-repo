@@ -1,0 +1,683 @@
+using System;
+using System.Collections.Generic;
+using Astra.Repo.Shared;
+using Astra.Sdk;
+using UnityEngine;
+
+namespace AstraRepo
+{
+    /// <summary>
+    /// Her work for you in a level (<c>danger = "game"</c> tools of <see cref="RepoLink"/>): one job at a
+    /// time, the newest ask replacing the other. A job moves HER in the frame (<see cref="Step"/>, from
+    /// <see cref="RepoBrain"/>) and the game's objects in the physics step (<see cref="Fixed"/>, from the
+    /// plugin's FixedUpdate), with forces only, at the pace of play.
+    /// <para>It ends on its own (<see cref="Over"/>) when it is done or cannot go on, and at once when you
+    /// are no longer alone in your own game, die or leave the level: whatever the Link session does.</para>
+    /// </summary>
+    sealed class Work
+    {
+        /// <summary>How a job ended: the words of <c>work_ended</c> (link-v1.md §5).</summary>
+        public enum End { none, done, bag_full, tool_too_weak, nothing_left, too_far, stopped, failed }
+
+        /// <summary>A job's frames and physics steps stop holding if its frame has not run for this long
+        /// (she is no longer drawn, the game paused…), seconds.</summary>
+        const float StepLapse = 0.5f;
+
+        Job job;
+        float lastStep;
+
+        /// <summary>A job ended on its own (not by a call: stop_work, a new job or move answer for
+        /// themselves): how, and how many it brought.</summary>
+        public event Action<End, int> Over;
+
+        public bool Active => job != null;
+
+        /// <summary>What she is doing: <c>idle</c>, <c>pushing_cart</c>, <c>collecting</c>, <c>carrying</c>.</summary>
+        public string Task => job?.Task ?? "idle";
+
+        /// <summary>The cart she pushes now, or null.</summary>
+        public Component Cart => job is CartJob c ? c.Cart : null;
+
+        public bool PushingCart => job is CartJob c && c.AtHandle;
+
+        public bool Carrying => job is CarryJob c && c.Holding;
+
+        public void Start(Job next)
+        {
+            Stop(tell: false);
+            job = next;
+            lastStep = Time.time;
+        }
+
+        /// <summary>End the job: <paramref name="tell"/> when it was not your call that ended it.</summary>
+        public void Stop(bool tell)
+        {
+            if (job == null) return;
+            var j = job;
+            job = null;
+            j.Let();
+            if (tell) Over?.Invoke(End.stopped, j.Progress);
+        }
+
+        /// <summary>Every frame she is placed, while a job runs: she walks, pushes or carries.</summary>
+        public void Step(FrameContext f, PlayerInfo player)
+        {
+            if (job == null) return;
+            lastStep = Time.time;
+            if (!RepoWorld.InLevel || !RepoWorld.Alone)
+            {
+                Stop(tell: true);
+                return;
+            }
+            job.Step(f, player);
+            if (job != null && job.Ended != End.none) Finish();
+        }
+
+        /// <summary>Every physics step: what she holds moves.</summary>
+        public void Fixed(float dt)
+        {
+            if (job == null) return;
+            if (Time.time - lastStep > StepLapse)
+            {
+                // Her frames stopped (she is not drawn, the level is unloading): nothing moves by itself.
+                job.Let();
+                return;
+            }
+            job.Fixed(dt);
+            if (job != null && job.Ended != End.none) Finish();
+        }
+
+        void Finish()
+        {
+            var j = job;
+            job = null;
+            j.Let();
+            Over?.Invoke(j.Ended, j.Progress);
+        }
+    }
+
+    /// <summary>One job of <see cref="Work"/>.</summary>
+    abstract class Job
+    {
+        public Work.End Ended = Work.End.none;
+        public int Progress;
+        public abstract string Task { get; }
+        public abstract void Step(FrameContext f, PlayerInfo player);
+        public abstract void Fixed(float dt);
+        /// <summary>Let go of everything (it may be called more than once).</summary>
+        public abstract void Let();
+
+        protected static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
+
+        protected static Vector3 FlatDir(Vector3 v)
+        {
+            v.y = 0;
+            return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.zero;
+        }
+
+        /// <summary>A path on the level's navigation mesh, else a straight line when the two are close.</summary>
+        protected static bool Route(Vector3 from, Vector3 to, List<Vector3> corners, float maxLength)
+        {
+            var o = NavPath.Options.Default;
+            o.Snap = 2f;
+            o.MaxLength = maxLength;
+            if (NavPath.Find(from, to, corners, o)) return true;
+            if (Flat(to - from) > 6f) return false;
+            corners.Clear();
+            corners.Add(from);
+            corners.Add(to);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// She pushes a cart by its handle, as you would: up to you (<see cref="Kind.Come"/>), behind you
+    /// wherever you go (<see cref="Kind.Follow"/>), or into the extraction zone (<see cref="Kind.ToExtraction"/>).
+    /// First she walks to its handle; then, every physics step, the cart is <b>handled</b> (as when a
+    /// player holds it: <see cref="Carts.Hold"/>) and pushed by a capped change of its velocity toward the
+    /// next corner of its path, turned to face the way it goes.
+    /// </summary>
+    sealed class CartJob : Job
+    {
+        public enum Kind { Follow, Come, ToExtraction }
+
+        /// <summary>Her pace to the handle, metres a second.</summary>
+        const float WalkPace = 3f;
+        /// <summary>The cart's top speed, metres a second (a player walking; the game caps a pushed cart at 5).</summary>
+        const float CartPace = 2.4f;
+        /// <summary>How hard she speeds it up or brakes it, metres a second squared.</summary>
+        const float CartAccel = 3.5f;
+        /// <summary>Its fastest turn, radians a second.</summary>
+        const float TurnRate = 1.8f;
+        /// <summary>Following, the cart stays this far behind you, metres.</summary>
+        const float FollowGap = 3.5f;
+        /// <summary>Brought to you, it stops this far from you, metres.</summary>
+        const float ComeGap = 2.5f;
+        /// <summary>Following, a cart this far from you for <see cref="LostFor"/> has lost you, metres.</summary>
+        const float LostAt = 30f;
+        const float LostFor = 3f;
+        /// <summary>No headway for this long: a new path, seconds; for <see cref="GiveUpAfter"/> in all: failed.</summary>
+        const float StuckAfter = 4f;
+        const float GiveUpAfter = 10f;
+        /// <summary>The longest path she takes a cart along, metres.</summary>
+        public const float MaxPath = 250f;
+        /// <summary>The farthest cart she goes for, metres.</summary>
+        public const float Reach = 40f;
+
+        public readonly Component Cart;
+        readonly Rigidbody rb;
+        public readonly Kind What;
+        readonly Component point;
+
+        readonly Walker herWay = new Walker();
+        readonly Walker cartWay = new Walker();
+        readonly List<Vector3> corners = new List<Vector3>();
+
+        public bool AtHandle { get; private set; }
+        float started, nextPath, lostSince = -1;
+        Vector3 pathGoal;
+        bool wantMove;
+        Vector3 stuckFrom;
+        float stuckSince, stuckTotal;
+
+        public override string Task => "pushing_cart";
+
+        public CartJob(Component cart, Kind what, Component point)
+        {
+            Cart = cart;
+            rb = Carts.Body(cart);
+            What = what;
+            this.point = point;
+            started = Time.time;
+        }
+
+        /// <summary>Where she stands to push: just behind the handle, the cart ahead of her.</summary>
+        Vector3 Spot(out Vector3 forward)
+        {
+            var handle = Carts.Handle(Cart);
+            forward = FlatDir(Cart.transform.position - handle);
+            if (forward == Vector3.zero) forward = FlatDir(Cart.transform.forward);
+            return handle - forward * 0.45f;
+        }
+
+        Vector3 Goal(PlayerInfo player) => What == Kind.ToExtraction ? RepoWorld.ZoneCentre(point) : player.Feet;
+
+        public override void Step(FrameContext f, PlayerInfo player)
+        {
+            if (Cart == null || rb == null)
+            {
+                Ended = Work.End.failed;
+                return;
+            }
+            if (Carts.HeldByPlayer(Cart))
+            {
+                // You took the cart yourself: it is yours to push now.
+                Ended = Work.End.stopped;
+                return;
+            }
+            var spot = Spot(out var forward);
+            var her = f.Her;
+            if (!AtHandle)
+            {
+                if (!herWay.HasPath || Flat(herWay.End - spot) > 0.8f)
+                {
+                    if (!Route(her.Position, spot, corners, Reach * 2)) { Ended = Work.End.failed; return; }
+                    herWay.Set(corners);
+                }
+                if (herWay.Step(f, WalkPace) || Flat(her.Position - spot) < 0.35f)
+                {
+                    AtHandle = true;
+                    stuckFrom = Cart.transform.position;
+                    stuckSince = Time.time;
+                }
+                else if (Time.time - started > 25f) Ended = Work.End.failed;
+                return;
+            }
+
+            // At the handle: she stays with it, facing the way it goes.
+            Walker.Place(f, spot, forward, 10f);
+
+            var at = Cart.transform.position;
+            var goal = Goal(player);
+            float toGoal = Flat(goal - at);
+            switch (What)
+            {
+                case Kind.Follow:
+                    if (toGoal > LostAt)
+                    {
+                        if (lostSince < 0) lostSince = Time.time;
+                        else if (Time.time - lostSince > LostFor) { Ended = Work.End.too_far; return; }
+                    }
+                    else lostSince = -1;
+                    wantMove = toGoal > FollowGap;
+                    break;
+                case Kind.Come:
+                    wantMove = toGoal > ComeGap;
+                    if (!wantMove && Speed < 0.3f) { Ended = Work.End.done; return; }
+                    break;
+                default:
+                    if (RepoWorld.PointFinished(point)) { Ended = Work.End.done; return; }
+                    wantMove = !RepoWorld.InZone(point, at);
+                    if (!wantMove && Speed < 0.3f) { Ended = Work.End.done; return; }
+                    break;
+            }
+            if (!wantMove)
+            {
+                cartWay.Clear();
+                stuckSince = Time.time;
+                stuckFrom = at;
+                return;
+            }
+            if (!cartWay.HasPath || cartWay.Done || Time.time >= nextPath && Flat(goal - pathGoal) > 1.5f)
+            {
+                if (!Route(at, goal, corners, MaxPath))
+                {
+                    Ended = What == Kind.Follow ? Work.End.too_far : Work.End.failed;
+                    return;
+                }
+                cartWay.Set(corners);
+                pathGoal = goal;
+                nextPath = Time.time + 1f;
+            }
+            // Headway: a cart that has not moved half a metre in StuckAfter gets a new path; one that is
+            // stuck for GiveUpAfter in all is left where it is.
+            if (Flat(at - stuckFrom) > 0.5f)
+            {
+                stuckFrom = at;
+                stuckSince = Time.time;
+            }
+            else if (Time.time - stuckSince > StuckAfter)
+            {
+                stuckTotal += Time.time - stuckSince;
+                stuckSince = Time.time;
+                cartWay.Clear();
+                if (stuckTotal > GiveUpAfter) Ended = Work.End.failed;
+            }
+        }
+
+        float Speed => rb != null ? Flat(rb.GetPointVelocity(rb.worldCenterOfMass)) : 0;
+
+        public override void Fixed(float dt)
+        {
+            if (!AtHandle || Cart == null || rb == null) return;
+            Carts.Hold(Cart);
+            var at = Cart.transform.position;
+            var v = rb.GetPointVelocity(rb.worldCenterOfMass);
+            var flatV = new Vector3(v.x, 0, v.z);
+            Vector3 want = Vector3.zero, dir = Vector3.zero;
+            if (wantMove && cartWay.HasPath)
+            {
+                var aim = cartWay.Aim(at, 0.9f);
+                dir = FlatDir(aim - at);
+                float left = cartWay.Remaining(at);
+                float pace = Mathf.Min(CartPace, 0.5f + left * 0.8f);
+                // A sharp turn first, then speed: never swing a loaded cart round at full pace.
+                var forward = FlatDir(at - Carts.Handle(Cart));
+                float cos = forward == Vector3.zero ? 1f : Vector3.Dot(forward, dir);
+                want = dir * pace * Mathf.Clamp01((cos + 0.2f) / 1.2f);
+                float yawError = forward == Vector3.zero ? 0 : Vector3.SignedAngle(forward, dir, Vector3.up) * Mathf.Deg2Rad;
+                float wantYaw = Mathf.Clamp(yawError * 2.5f, -TurnRate, TurnRate);
+                rb.AddTorque(Vector3.up * (wantYaw - rb.angularVelocity.y), ForceMode.VelocityChange);
+            }
+            else
+            {
+                // Holding still at the handle: no spin.
+                rb.AddTorque(Vector3.up * -rb.angularVelocity.y, ForceMode.VelocityChange);
+            }
+            var change = Vector3.ClampMagnitude(want - flatV, CartAccel * dt);
+            rb.AddForce(change, ForceMode.VelocityChange);
+        }
+
+        public override void Let()
+        {
+            if (Cart != null) Carts.Release(Cart);
+        }
+    }
+
+    /// <summary>
+    /// She carries valuables, gently: one (<see cref="CarryJob(Component, Dest, Component, Component)"/>:
+    /// the one you look at or hold), or one after another (collect: the ones you have found, or she has
+    /// seen, near you or the cart), into a cart, into the extraction zone, or to you. She walks up to it,
+    /// lifts it in front of her (<see cref="RigidbodyCarry"/>: a spring toward a point before her, capped
+    /// speed and acceleration, slower for what breaks easily), walks there with it, sets it down and lets go.
+    /// </summary>
+    sealed class CarryJob : Job
+    {
+        public enum Dest { Cart, Extraction, Player }
+
+        enum Phase { ToItem, WaitRelease, Lift, Haul, Over, Down, Settle }
+
+        /// <summary>Her pace to an item, metres a second.</summary>
+        const float WalkPace = 3f;
+        /// <summary>The farthest item she goes for, metres.</summary>
+        public const float Reach = 30f;
+        /// <summary>Collecting, she takes what lies this close to you (or to the cart), metres.</summary>
+        public const float CollectRange = 15f;
+        /// <summary>The heaviest she lifts with a grab of strength 1 (it grows with your strength upgrades),
+        /// kg. To tune in the game.</summary>
+        public const float MaxMassPerStrength = 4.5f;
+        /// <summary>How long one item may take, seconds.</summary>
+        const float ItemTimeout = 45f;
+        /// <summary>Items in a row she could not bring before collecting gives up.</summary>
+        const int FailuresInARow = 3;
+
+        readonly Dest dest;
+        readonly Component cart;
+        readonly Component point;
+        readonly bool collect;
+        readonly int maxItems;
+        readonly bool aroundCart;
+        readonly HashSet<int> skipped = new HashSet<int>();
+        int failuresInARow;
+
+        Component item; // its ValuableObject
+        Rigidbody body;
+        float halfHeight;
+        float valueAtStart;
+        Phase phase;
+        float phaseAt, itemAt;
+        readonly RigidbodyCarry carry = new RigidbodyCarry();
+        readonly Walker way = new Walker();
+        readonly List<Vector3> corners = new List<Vector3>();
+        Vector3 holdAt;
+        bool wayToItem;
+
+        public override string Task => collect ? "collecting" : "carrying";
+
+        public bool Holding => carry.Holding;
+
+        /// <summary>One item: <paramref name="first"/>; or, collecting (<paramref name="maxItems"/> &gt; 0), the
+        /// first of several.</summary>
+        public CarryJob(Component first, Dest dest, Component cart, Component point, int maxItems = 0, bool aroundCart = false)
+        {
+            this.dest = dest;
+            this.cart = cart;
+            this.point = point;
+            collect = maxItems > 0;
+            this.maxItems = maxItems;
+            this.aroundCart = aroundCart;
+            Begin(first);
+        }
+
+        void Begin(Component v)
+        {
+            item = v;
+            body = v != null ? Valuables.Body(v) : null;
+            halfHeight = v != null ? Mathf.Max(0.1f, Valuables.BoundsOf(v).extents.y) : 0.2f;
+            valueAtStart = v != null ? Valuables.Value(v) : 0;
+            way.Clear();
+            wayToItem = false;
+            phase = v != null && Valuables.Grabbed(v) ? Phase.WaitRelease : Phase.ToItem;
+            phaseAt = itemAt = Time.time;
+        }
+
+        void Go(Phase p)
+        {
+            phase = p;
+            phaseAt = Time.time;
+            way.Clear();
+        }
+
+        float InPhase => Time.time - phaseAt;
+
+        /// <summary>How fast and how hard what she carries may move: what breaks easily, slower.</summary>
+        static RigidbodyCarry.Settings Gentle(Component v)
+        {
+            var s = RigidbodyCarry.Settings.Gentle;
+            if (Valuables.FragilityOf(v) >= 90f)
+            {
+                s.MaxSpeed = 1.1f;
+                s.MaxAccel = 1.6f;
+            }
+            return s;
+        }
+
+        /// <summary>Whether she can lift it at all (your own grab's strength).</summary>
+        public static bool Liftable(Component v) => Valuables.Mass(v) <= MaxMassPerStrength * RepoPlayer.GrabStrength;
+
+        /// <summary>Whether it fits in the cart's box (its sizes against the box's, largest to largest).</summary>
+        public static bool Fits(Component v, Component cart)
+        {
+            Carts.Box(cart, out _, out _, out var box);
+            var b = Valuables.BoundsOf(v).size;
+            float[] i = { b.x, b.y, b.z }, c = { box.x, box.y, box.z };
+            Array.Sort(i);
+            Array.Sort(c);
+            for (int k = 0; k < 3; k++)
+                if (i[k] > c[k] * 1.15f) return false;
+            return true;
+        }
+
+        public override void Step(FrameContext f, PlayerInfo player)
+        {
+            if (item == null)
+            {
+                // Collecting, the last one done or given up: the next.
+                Next(f, player);
+                return;
+            }
+            if (body == null || Valuables.Broken(item))
+            {
+                ItemFailed();
+                return;
+            }
+            if (Time.time - itemAt > ItemTimeout)
+            {
+                ItemFailed();
+                return;
+            }
+            var her = f.Her;
+            var at = Valuables.Centre(item);
+            switch (phase)
+            {
+                case Phase.WaitRelease:
+                    // You hold it: she takes it once you let go.
+                    f.Hold(at);
+                    if (!Valuables.Grabbed(item)) Go(Phase.ToItem);
+                    else if (InPhase > 8f) Ended = Work.End.stopped;
+                    return;
+                case Phase.ToItem:
+                {
+                    if (Valuables.Grabbed(item))
+                    {
+                        // You took it after all.
+                        ItemFailed(skipOnly: true);
+                        return;
+                    }
+                    var spot = at - FlatDir(at - her.Position) * 0.8f;
+                    if (!wayToItem)
+                    {
+                        if (!Route(her.Position, spot, corners, Reach * 3)) { ItemFailed(); return; }
+                        way.Set(corners);
+                        wayToItem = true;
+                    }
+                    if (way.Step(f, WalkPace) || Flat(her.Position - at) < 1.1f)
+                    {
+                        carry.Take(body, Gentle(item));
+                        Go(Phase.Lift);
+                    }
+                    return;
+                }
+            }
+
+            // From here on she holds it, in front of her chest.
+            if (Valuables.Grabbed(item))
+            {
+                // You grabbed it from her: hers no longer.
+                carry.Release();
+                ItemFailed(skipOnly: true);
+                return;
+            }
+            float chest = Mathf.Max(0.9f, halfHeight + 0.75f);
+            holdAt = her.Position + her.Facing.normalized * (0.7f + halfHeight * 0.5f) + Vector3.up * chest;
+            switch (phase)
+            {
+                case Phase.Lift:
+                    f.Hold(at);
+                    carry.Target = holdAt;
+                    if (carry.Gap < 0.3f) Go(Phase.Haul);
+                    else if (InPhase > 4f) ItemFailed();
+                    return;
+                case Phase.Haul:
+                {
+                    var target = Destination(player, out float arriveWithin);
+                    if (!way.HasPath)
+                    {
+                        if (!Route(her.Position, target, corners, Reach * 8)) { ItemFailed(); return; }
+                        way.Set(corners);
+                    }
+                    carry.Target = holdAt;
+                    // She waits for what she carries when it lags behind (it caught on something).
+                    float pace = carry.Gap > 1.0f ? 0 : carry.Using.MaxSpeed * 0.85f;
+                    if (carry.Gap > 3f && InPhase > 2f) { ItemFailed(); return; }
+                    if (way.Step(f, pace) || Flat(her.Position - target) < arriveWithin) Go(Phase.Over);
+                    return;
+                }
+                case Phase.Over:
+                {
+                    var above = DropPoint(player) + Vector3.up * (halfHeight + 0.35f);
+                    f.Hold(above);
+                    carry.Target = above;
+                    if (carry.Gap < 0.2f || InPhase > 3f) Go(Phase.Down);
+                    return;
+                }
+                case Phase.Down:
+                {
+                    var down = DropPoint(player) + Vector3.up * (dest == Dest.Cart ? halfHeight * 0.3f : halfHeight + 0.05f);
+                    f.Hold(down);
+                    carry.Target = down;
+                    bool there = dest == Dest.Cart
+                        ? Carts.Holds(cart, Valuables.GrabObject(item)) || Valuables.InCart(item)
+                        : dest == Dest.Extraction ? RepoWorld.InZone(point, at) : true;
+                    if ((there && carry.Gap < 0.25f && carry.Speed < 0.3f) || InPhase > 4f)
+                    {
+                        carry.Release();
+                        Go(Phase.Settle);
+                    }
+                    return;
+                }
+                case Phase.Settle:
+                    f.Hold(at);
+                    if (InPhase < 0.6f) return;
+                    Delivered(f, player);
+                    return;
+            }
+        }
+
+        /// <summary>Where she walks with it: beside the cart, to the zone, to you.</summary>
+        Vector3 Destination(PlayerInfo player, out float arriveWithin)
+        {
+            switch (dest)
+            {
+                case Dest.Cart:
+                    Carts.Box(cart, out var centre, out _, out var size);
+                    arriveWithin = Mathf.Max(size.x, size.z) * 0.5f + 0.9f;
+                    return new Vector3(centre.x, cart.transform.position.y, centre.z);
+                case Dest.Extraction:
+                    arriveWithin = 1.5f;
+                    return RepoWorld.ZoneCentre(point);
+                default:
+                    arriveWithin = 1.7f;
+                    return player.Feet;
+            }
+        }
+
+        /// <summary>Where it goes down: the middle of the cart's box, of the zone, before you.</summary>
+        Vector3 DropPoint(PlayerInfo player)
+        {
+            switch (dest)
+            {
+                case Dest.Cart:
+                    Carts.Box(cart, out var centre, out _, out var size);
+                    return centre - Vector3.up * (size.y * 0.5f);
+                case Dest.Extraction:
+                    var z = RepoWorld.ZoneCentre(point);
+                    return z;
+                default:
+                    return player.Feet + FlatDir(player.Forward) * 1.0f;
+            }
+        }
+
+        void Delivered(FrameContext f, PlayerInfo player)
+        {
+            int lost = Mathf.RoundToInt(valueAtStart) - Valuables.Value(item);
+            if (lost > 0) Plugin.Log?.LogWarning($"Astra carried a valuable and it lost ${lost} on the way (worth ${valueAtStart} when she took it)");
+            Progress++;
+            failuresInARow = 0;
+            skipped.Add(item.GetInstanceID());
+            if (!collect)
+            {
+                Ended = Work.End.done;
+                return;
+            }
+            Next(f, player);
+        }
+
+        /// <summary>Collecting: the next known loose valuable near you (or the cart), else the end.</summary>
+        void Next(FrameContext f, PlayerInfo player)
+        {
+            if (Progress >= maxItems)
+            {
+                Ended = Work.End.done;
+                return;
+            }
+            if (cart == null)
+            {
+                Ended = Work.End.failed;
+                return;
+            }
+            if (Carts.Fill(cart) >= Carts.Full)
+            {
+                Ended = Work.End.bag_full;
+                return;
+            }
+            var next = PickNext(f.Her.Position, player.Feet);
+            if (next == null)
+            {
+                Ended = Work.End.nothing_left;
+                return;
+            }
+            Begin(next);
+        }
+
+        Component PickNext(Vector3 her, Vector3 playerFeet)
+        {
+            var around = aroundCart ? cart.transform.position : playerFeet;
+            foreach (var v in Valuables.LooseNear(around, CollectRange))
+            {
+                if (skipped.Contains(v.GetInstanceID())) continue;
+                if (!Liftable(v) || !Fits(v, cart)) continue;
+                return v;
+            }
+            return null;
+        }
+
+        /// <summary>This item could not be brought: collecting goes on with another (up to
+        /// <see cref="FailuresInARow"/>), one item ends failed.</summary>
+        void ItemFailed(bool skipOnly = false)
+        {
+            carry.Release();
+            if (item != null) skipped.Add(item.GetInstanceID());
+            if (!collect)
+            {
+                Ended = skipOnly ? Work.End.stopped : Work.End.failed;
+                return;
+            }
+            if (!skipOnly && ++failuresInARow >= FailuresInARow)
+            {
+                Ended = Work.End.failed;
+                return;
+            }
+            item = null;
+            body = null;
+        }
+
+        public override void Fixed(float dt)
+        {
+            if (!carry.Holding) return;
+            if (!carry.Step(dt)) carry.Release();
+        }
+
+        public override void Let() => carry.Release();
+    }
+}

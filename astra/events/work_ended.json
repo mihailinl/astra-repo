@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reason"
+  ],
+  "properties": {
+    "reason": {
+      "type": "string",
+      "enum": [
+        "done",
+        "bag_full",
+        "no_tool",
+        "tool_too_weak",
+        "tool_broken",
+        "nothing_left",
+        "too_far",
+        "stopped",
+        "failed"
+      ],
+      "description": "How your work for the player ended"
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99999,
+      "description": "How many valuables you brought"
+    }
+  }
+}

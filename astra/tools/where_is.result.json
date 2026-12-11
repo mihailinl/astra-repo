@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "found"
+  ],
+  "properties": {
+    "found": {
+      "type": "boolean"
+    },
+    "distance_m": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Straight from the player"
+    },
+    "path_m": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Walking there along the level"
+    },
+    "direction": {
+      "type": "string",
+      "enum": [
+        "ahead",
+        "ahead_right",
+        "right",
+        "behind_right",
+        "behind",
+        "behind_left",
+        "left",
+        "ahead_left",
+        "here"
+      ],
+      "description": "As the player faces"
+    },
+    "height": {
+      "type": "string",
+      "enum": [
+        "above",
+        "below",
+        "level"
+      ]
+    }
+  }
+}

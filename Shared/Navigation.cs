@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+// Shared with other game integrations, a candidate for the Astra SDK. astra-repo is its only author:
+// others copy it and send changes here. No game types here,
+// only UnityEngine and the Astra SDK, and every limit is a parameter.
+using System.Collections.Generic;
+using Astra.Sdk;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace Astra.Repo.Shared
+{
+    /// <summary>
+    /// A way across a game's own baked navigation mesh (Unity's <see cref="NavMesh"/>: the one its creatures
+    /// walk), for a companion who is not a body in the game's physics: the path is what keeps her out of
+    /// walls. Read-only: asking for a path changes nothing in the game.
+    /// </summary>
+    public static class NavPath
+    {
+        public struct Options
+        {
+            /// <summary>How far from a point the mesh may be and still count as the point, metres.</summary>
+            public float Snap;
+            /// <summary>The longest path accepted, metres (0: any).</summary>
+            public float MaxLength;
+            /// <summary>When the start is off the mesh (beside a ledge, on a crate), rings this far around and
+            /// below it are tried for a start, metres; null: none.</summary>
+            public float[] StartRings;
+            /// <summary>How many points on each ring.</summary>
+            public int Directions;
+
+            public static Options Default => new Options { Snap = 1.5f, MaxLength = 0, StartRings = new[] { 1.5f, 3f }, Directions = 8 };
+        }
+
+        static readonly NavMeshPath scratch = new NavMeshPath();
+        /// <summary>The agent type whose mesh answered last (a game may bake for several; the first that
+        /// answers is tried first next time).</summary>
+        static int lastAgent = -1;
+
+        /// <summary>
+        /// A whole path on the mesh from <paramref name="from"/> to the walkable spot nearest
+        /// <paramref name="to"/>, into <paramref name="corners"/> (the first is <paramref name="from"/> itself).
+        /// False when there is none: no mesh here, the two are not connected, or it is longer than allowed.
+        /// </summary>
+        public static bool Find(Vector3 from, Vector3 to, List<Vector3> corners, Options o)
+        {
+            corners.Clear();
+            int count = NavMesh.GetSettingsCount();
+            if (count == 0) return false;
+            if (lastAgent >= 0 && Try(lastAgent, from, to, corners, o)) return true;
+            for (int i = 0; i < count; i++)
+            {
+                int agent = NavMesh.GetSettingsByIndex(i).agentTypeID;
+                if (agent == lastAgent) continue;
+                if (!Try(agent, from, to, corners, o)) continue;
+                lastAgent = agent;
+                return true;
+            }
+            corners.Clear();
+            return false;
+        }
+
+        static bool Try(int agent, Vector3 from, Vector3 to, List<Vector3> corners, Options o)
+        {
+            var filter = new NavMeshQueryFilter { agentTypeID = agent, areaMask = NavMesh.AllAreas };
+            if (!NavMesh.SamplePosition(to, out var end, Mathf.Max(0.1f, o.Snap), filter)) return false;
+            if (NavMesh.SamplePosition(from, out var start, Mathf.Max(0.1f, o.Snap), filter) && Ask(start.position, end.position, filter, corners, o))
+            {
+                corners.Insert(0, from);
+                return true;
+            }
+            if (o.StartRings == null) return false;
+            int dirs = Mathf.Max(1, o.Directions);
+            foreach (float r in o.StartRings)
+                for (int i = 0; i < dirs; i++)
+                {
+                    float a = i * (2f * Mathf.PI / dirs);
+                    var p = from + new Vector3(Mathf.Cos(a) * r, -r, Mathf.Sin(a) * r);
+                    if (!NavMesh.SamplePosition(p, out var s, r, filter)) continue;
+                    if (!Ask(s.position, end.position, filter, corners, o)) continue;
+                    corners.Insert(0, from);
+                    return true;
+                }
+            return false;
+        }
+
+        static bool Ask(Vector3 a, Vector3 b, NavMeshQueryFilter filter, List<Vector3> corners, Options o)
+        {
+            corners.Clear();
+            if (!NavMesh.CalculatePath(a, b, filter, scratch) || scratch.status != NavMeshPathStatus.PathComplete) return false;
+            corners.AddRange(scratch.corners);
+            if (corners.Count == 0) return false;
+            return o.MaxLength <= 0 || Length(corners) <= o.MaxLength;
+        }
+
+        /// <summary>The length of a path, metres.</summary>
+        public static float Length(List<Vector3> corners)
+        {
+            float l = 0;
+            for (int i = 1; i < corners.Count; i++) l += Vector3.Distance(corners[i - 1], corners[i]);
+            return l;
+        }
+
+        /// <summary>The walkable spot of the mesh nearest <paramref name="p"/> within <paramref name="radius"/>.</summary>
+        public static bool Snap(Vector3 p, float radius, out Vector3 onMesh)
+        {
+            onMesh = p;
+            if (NavMesh.SamplePosition(p, out var hit, radius, NavMesh.AllAreas))
+            {
+                onMesh = hit.position;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Walks one point (a companion's feet, or anything that should follow a path at a pace) along a path of
+    /// corners from <see cref="NavPath.Find"/>. Holds where it is on the path between frames.
+    /// </summary>
+    public sealed class Walker
+    {
+        readonly List<Vector3> path = new List<Vector3>();
+        int corner;
+
+        /// <summary>The corners being walked (read-only use).</summary>
+        public IReadOnlyList<Vector3> Path => path;
+
+        public bool HasPath => path.Count > 0;
+
+        /// <summary>The last corner was reached.</summary>
+        public bool Done => corner >= path.Count;
+
+        public Vector3 End => path.Count > 0 ? path[path.Count - 1] : Vector3.zero;
+
+        public void Set(List<Vector3> corners)
+        {
+            path.Clear();
+            path.AddRange(corners);
+            corner = path.Count > 1 ? 1 : path.Count;
+        }
+
+        public void Clear()
+        {
+            path.Clear();
+            corner = 0;
+        }
+
+        /// <summary>What is left of the path from <paramref name="at"/>, metres.</summary>
+        public float Remaining(Vector3 at)
+        {
+            if (Done) return 0;
+            float l = Flat(path[corner] - at);
+            for (int i = corner + 1; i < path.Count; i++) l += Vector3.Distance(path[i - 1], path[i]);
+            return l;
+        }
+
+        /// <summary>
+        /// <paramref name="from"/> moved <paramref name="distance"/> metres along the path (corners passed on
+        /// the way are spent), its height following the path; <paramref name="dir"/> is the way it went.
+        /// </summary>
+        public Vector3 Advance(Vector3 from, float distance, out Vector3 dir)
+        {
+            var p = from;
+            dir = Vector3.zero;
+            float left = distance;
+            while (left > 0 && corner < path.Count)
+            {
+                var c = path[corner];
+                var flat = new Vector3(c.x - p.x, 0, c.z - p.z);
+                float d = flat.magnitude;
+                if (d <= left)
+                {
+                    p = c;
+                    left -= d;
+                    corner++;
+                    if (d > 0.001f) dir = flat / d;
+                }
+                else
+                {
+                    dir = flat / d;
+                    p += dir * left;
+                    p.y = Mathf.Lerp(p.y, c.y, left / d);
+                    left = 0;
+                }
+            }
+            return p;
+        }
+
+        /// <summary>
+        /// For something the path does not move itself (a body pushed by forces): the corners
+        /// <paramref name="at"/> came within <paramref name="reach"/> metres of are spent, and the next one
+        /// is where to head (the end once all are spent).
+        /// </summary>
+        public Vector3 Aim(Vector3 at, float reach)
+        {
+            while (corner < path.Count - 1 && Flat(path[corner] - at) < reach) corner++;
+            if (corner == path.Count - 1 && Flat(path[corner] - at) < reach) corner = path.Count;
+            return path.Count == 0 ? at : path[Mathf.Min(corner, path.Count - 1)];
+        }
+
+        /// <summary>The point <paramref name="ahead"/> metres along the path from <paramref name="at"/>,
+        /// without spending any corner (where to aim something that follows the walker).</summary>
+        public Vector3 Peek(Vector3 at, float ahead)
+        {
+            int saved = corner;
+            var p = Advance(at, ahead, out _);
+            corner = saved;
+            return p;
+        }
+
+        /// <summary>
+        /// One frame of the companion walking the path at <paramref name="pace"/> metres a second: her feet on
+        /// the ground below the path (<see cref="FrameContext.GroundBelow"/>), turned her way at
+        /// <paramref name="turnRate"/> radians a second. True once she is at its end.
+        /// </summary>
+        public bool Step(FrameContext f, float pace, float turnRate = 6f)
+        {
+            var her = f.Her;
+            var p = Advance(her.Position, pace * f.DeltaTime, out var dir);
+            Place(f, p, dir, turnRate);
+            return Done;
+        }
+
+        /// <summary>Put her at <paramref name="p"/> (on the ground under it), turned toward
+        /// <paramref name="dir"/>.</summary>
+        public static void Place(FrameContext f, Vector3 p, Vector3 dir, float turnRate = 6f)
+        {
+            var her = f.Her;
+            if (f.GroundBelow(p + Vector3.up * 1.2f, 2.5f, out var hit)) p = hit.point;
+            her.Position = p;
+            her.Airborne = false;
+            dir.y = 0;
+            if (dir.sqrMagnitude > 0.0001f) her.Facing = Vector3.RotateTowards(her.Facing, dir.normalized, turnRate * f.DeltaTime, 0f);
+        }
+
+        static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
+    }
+}

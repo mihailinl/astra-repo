@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "what"
+  ],
+  "properties": {
+    "what": {
+      "type": "string",
+      "enum": [
+        "extraction",
+        "cart",
+        "nearest_valuable"
+      ],
+      "description": "extraction: the extraction point to fill; cart: the cart; nearest_valuable: the nearest known loose valuable"
+    }
+  }
+}

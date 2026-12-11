@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "to"
+  ],
+  "properties": {
+    "to": {
+      "type": "string",
+      "enum": [
+        "follow",
+        "stay",
+        "come"
+      ],
+      "description": "follow: walk with the player again; stay: wait where you stand; come: walk up to the player"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "around": {
+      "type": "string",
+      "enum": [
+        "player",
+        "cart"
+      ],
+      "description": "Collect what lies near the player (if not said) or near the cart"
+    },
+    "max_items": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "description": "How many at most (10 if not said)"
+    }
+  }
+}

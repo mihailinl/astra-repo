@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "doing"
+  ],
+  "properties": {
+    "doing": {
+      "type": "string",
+      "enum": [
+        "follow",
+        "stay",
+        "come"
+      ]
+    },
+    "distance_m": {
+      "type": "number",
+      "minimum": 0,
+      "description": "come: how far you were from the player"
+    },
+    "stopped_work": {
+      "type": "boolean",
+      "description": "You left your work for the player to do it"
+    }
+  }
+}

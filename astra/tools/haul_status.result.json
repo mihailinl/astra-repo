@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "where"
+  ],
+  "properties": {
+    "where": {
+      "type": "string",
+      "enum": [
+        "level",
+        "shop",
+        "truck",
+        "menu"
+      ]
+    },
+    "point_goal": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "The dollars the extraction point to fill asks for"
+    },
+    "in_zone_now": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "The dollars in the open extraction point's zone now"
+    },
+    "points_done": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Extraction points whose goal was reached"
+    },
+    "points_total": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "in_carts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "The dollars lying in the level's carts"
+    },
+    "known_loose_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "Valuables found (or seen by you) and still lying loose, whole"
+    },
+    "known_loose_value": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "Their worth"
+    }
+  }
+}
