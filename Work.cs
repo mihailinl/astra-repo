@@ -256,7 +256,15 @@ namespace AstraRepo
             return handle - forward * 0.45f;
         }
 
-        Vector3 Goal(PlayerInfo player) => What == Kind.ToExtraction ? RepoWorld.ZoneFloor(point) : player.Feet;
+        Vector3 Goal(PlayerInfo player)
+        {
+            if (What == Kind.ToExtraction) return RepoWorld.ZoneFloor(point);
+            // Where you stand is not always floor a cart can reach (under a table, on a ledge, by a wall):
+            // then the nearest that is, within 5 m.
+            var feet = player.Feet;
+            if (!NavPath.Floor(feet, 2f, out _) && NavPath.Floor(feet, 5f, out var near)) return near;
+            return feet;
+        }
 
         public override void Step(FrameContext f, PlayerInfo player)
         {

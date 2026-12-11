@@ -176,6 +176,11 @@ namespace Astra.Repo.Shared
                 bool s = NavMesh.SamplePosition(from, out var start, Mathf.Max(0.1f, o.Snap), filter);
                 bool e = NavMesh.SamplePosition(to, out var end, Mathf.Max(0.1f, o.Snap), filter);
                 sb.Append(s ? $" start +{Vector3.Distance(from, start.position):0.0}" : " start off").Append(e ? $" goal +{Vector3.Distance(to, end.position):0.0}" : " goal off");
+                // Off the mesh: how far the mesh is, and whether above or below (stairs, a table, a ledge).
+                if (!s && NavMesh.SamplePosition(from, out var nearS, 10f, filter))
+                    sb.Append($" (mesh {Vector3.Distance(from, nearS.position):0.0} m, dy {nearS.position.y - from.y:0.0})");
+                if (!e && NavMesh.SamplePosition(to, out var nearE, 10f, filter))
+                    sb.Append($" (goal's mesh {Vector3.Distance(to, nearE.position):0.0} m, dy {nearE.position.y - to.y:0.0})");
                 if (!s || !e) continue;
                 if (!NavMesh.CalculatePath(start.position, end.position, filter, scratch)) { sb.Append(" no path"); continue; }
                 sb.Append(' ').Append(scratch.status);
