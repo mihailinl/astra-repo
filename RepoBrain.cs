@@ -23,8 +23,10 @@ namespace AstraRepo
         readonly Walker way = new Walker();
         readonly System.Collections.Generic.List<Vector3> corners = new System.Collections.Generic.List<Vector3>();
         float nextWay;
-        /// <summary>Farther than this from you she walks the level's paths to you, metres.</summary>
-        const float CatchUpAt = 5f;
+        /// <summary>Farther than this from you she walks the level's paths to you, metres: nearer, the stock follower,
+        /// which brings her to you at once when she is stuck (live check 2026-12-11: stuck behind the cart, she
+        /// appeared beside him).</summary>
+        const float CatchUpAt = 3.5f;
         bool catchingUp;
 
         public RepoBrain(Orders orders, Work work, float heightShare)
