@@ -116,13 +116,18 @@ namespace AstraRepo
         }
 
         /// <summary>A path on the level's navigation mesh, else a straight line when the two are close.</summary>
-        protected static bool Route(Vector3 from, Vector3 to, List<Vector3> corners, float maxLength)
+        /// <summary>A way from <paramref name="from"/> to <paramref name="to"/> on the level's mesh, keeping
+        /// <paramref name="clearance"/> metres off its edges (<see cref="NavPath.Options.Clearance"/>); a
+        /// straight line when there is none and the two are close.</summary>
+        protected static bool Route(Vector3 from, Vector3 to, List<Vector3> corners, float maxLength, float clearance = 0f)
         {
             var o = NavPath.Options.Default;
             o.Snap = 2f;
             o.MaxLength = maxLength;
+            o.Clearance = clearance;
             if (NavPath.Find(from, to, corners, o)) return true;
             if (Flat(to - from) > 6f) return false;
+            if (clearance > 0f) Plugin.Log?.LogInfo($"no way on the mesh for the cart ({Flat(to - from):0.0} m): straight");
             corners.Clear();
             corners.Add(from);
             corners.Add(to);
@@ -181,6 +186,18 @@ namespace AstraRepo
         float stuckSince, stuckTotal;
 
         public override string Task => "pushing_cart";
+
+        /// <summary>How far its path keeps off walls: half its width and a margin, metres (the mesh is baked
+        /// for creatures narrower than a cart, so a path along the mesh's own corners scrapes it along door
+        /// frames).</summary>
+        float Clearance
+        {
+            get
+            {
+                Carts.Box(Cart, out _, out _, out var size);
+                return Mathf.Clamp(Mathf.Min(size.x, size.z) * 0.5f + 0.2f, 0.45f, 1f);
+            }
+        }
 
         public CartJob(Component cart, Kind what, Component point)
         {
@@ -270,7 +287,7 @@ namespace AstraRepo
             }
             if (!cartWay.HasPath || cartWay.Done || Time.time >= nextPath && Flat(goal - pathGoal) > 1.5f)
             {
-                if (!Route(at, goal, corners, MaxPath))
+                if (!Route(at, goal, corners, MaxPath, Clearance))
                 {
                     Ended = What == Kind.Follow ? Work.End.too_far : Work.End.failed;
                     return;
@@ -307,7 +324,7 @@ namespace AstraRepo
             Vector3 want = Vector3.zero, dir = Vector3.zero;
             if (wantMove && cartWay.HasPath)
             {
-                var aim = cartWay.Aim(at, 0.9f);
+                var aim = cartWay.Aim(at, 1.3f);
                 dir = FlatDir(aim - at);
                 float left = cartWay.Remaining(at);
                 float pace = Mathf.Min(CartPace, 0.5f + left * 0.8f);

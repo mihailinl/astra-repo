@@ -29,11 +29,56 @@ namespace Astra.Repo.Shared
             public int Directions;
             /// <summary>Which of the mesh's areas the path may cross (Unity's area bits); 0: all of them.</summary>
             public int AreaMask;
+            /// <summary>How far from the mesh's edges the path keeps, metres (0: as close as the mesh allows).
+            /// For something wider than the creatures the mesh was baked for (a pushed cart): its sides stay
+            /// off walls and door frames. Where the way is narrower, the path keeps to its middle.</summary>
+            public float Clearance;
 
             public static Options Default => new Options { Snap = 1.5f, MaxLength = 0, StartRings = new[] { 1.5f, 3f }, Directions = 8, AreaMask = NavMesh.AllAreas };
         }
 
         static readonly NavMeshPath scratch = new NavMeshPath();
+        static readonly List<Vector3> dense = new List<Vector3>();
+
+        /// <summary>
+        /// <see cref="Options.Clearance"/>: the path cut into steps of at most a metre, and every point between
+        /// its ends moved away from the nearest edge of the mesh until it is <paramref name="clearance"/> from
+        /// it, as long as the move stays on the mesh, gets farther from the edges and keeps the point before
+        /// it in a straight line on the mesh. A point that cannot move stays where the mesh put it.
+        /// </summary>
+        static void KeepClear(List<Vector3> path, float clearance, NavMeshQueryFilter filter)
+        {
+            if (clearance <= 0f || path.Count < 2) return;
+            dense.Clear();
+            dense.Add(path[0]);
+            for (int i = 1; i < path.Count; i++)
+            {
+                var a = path[i - 1];
+                var b = path[i];
+                int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(a, b)));
+                for (int k = 1; k <= steps; k++) dense.Add(Vector3.Lerp(a, b, k / (float)steps));
+            }
+            for (int i = 1; i < dense.Count - 1; i++)
+            {
+                var p = dense[i];
+                for (int tries = 0; tries < 3; tries++)
+                {
+                    if (!NavMesh.FindClosestEdge(p, out var edge, filter) || edge.distance >= clearance) break;
+                    var away = p - edge.position;
+                    away.y = 0;
+                    if (away.sqrMagnitude < 1e-4f) away = new Vector3(edge.normal.x, 0, edge.normal.z);
+                    if (away.sqrMagnitude < 1e-4f) break;
+                    var moved = p + away.normalized * (clearance - edge.distance);
+                    if (!NavMesh.SamplePosition(moved, out var on, 0.3f, filter)) break;
+                    if (!NavMesh.FindClosestEdge(on.position, out var after, filter) || after.distance <= edge.distance + 0.02f) break;
+                    if (NavMesh.Raycast(dense[i - 1], on.position, out _, filter)) break;
+                    p = on.position;
+                }
+                dense[i] = p;
+            }
+            path.Clear();
+            path.AddRange(dense);
+        }
         /// <summary>The agent type whose mesh answered last (a game may bake for several; the first that
         /// answers is tried first next time).</summary>
         static int lastAgent = -1;
@@ -68,6 +113,7 @@ namespace Astra.Repo.Shared
             if (NavMesh.SamplePosition(from, out var start, Mathf.Max(0.1f, o.Snap), filter) && Ask(start.position, end.position, filter, corners, o))
             {
                 corners.Insert(0, from);
+                KeepClear(corners, o.Clearance, filter);
                 return true;
             }
             if (o.StartRings == null) return false;
@@ -80,6 +126,7 @@ namespace Astra.Repo.Shared
                     if (!NavMesh.SamplePosition(p, out var s, r, filter)) continue;
                     if (!Ask(s.position, end.position, filter, corners, o)) continue;
                     corners.Insert(0, from);
+                    KeepClear(corners, o.Clearance, filter);
                     return true;
                 }
             return false;
