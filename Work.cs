@@ -133,6 +133,30 @@ namespace AstraRepo
         static int sightMask = -1;
         /// <summary>The level's static geometry, which hides the goal from the end of a part of a way.</summary>
         protected static int SightMask => sightMask >= 0 ? sightMask : sightMask = LayerMask.GetMask("Default");
+        protected static readonly float[] WallLooks = { 0.3f, 1.0f, 1.6f };
+
+        /// <summary>The nearest floor of the level's mesh to <paramref name="p"/>, within <paramref name="radius"/>,
+        /// that one sees from <paramref name="eye"/> (nothing of the level between).</summary>
+        public static bool FloorSeenFrom(Vector3 p, Vector3 eye, float radius, out Vector3 floor)
+        {
+            floor = p;
+            float best = float.MaxValue;
+            for (float r = 0.5f; r <= radius + 0.01f; r += 0.5f)
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    var c = p + Quaternion.Euler(0, i * 30f, 0) * Vector3.forward * r;
+                    if (!NavPath.Floor(c, 0.6f, out var m)) continue;
+                    float d = Vector3.Distance(m, p);
+                    if (d >= best) continue;
+                    if (Physics.Linecast(eye, m + Vector3.up * 0.5f, SightMask, QueryTriggerInteraction.Ignore)) continue;
+                    best = d;
+                    floor = m;
+                }
+                if (best < float.MaxValue) return true;
+            }
+            return false;
+        }
 
         protected static bool Route(Vector3 from, Vector3 to, List<Vector3> corners, float maxLength, float clearance = 0f)
         {
@@ -263,9 +287,12 @@ namespace AstraRepo
         {
             if (What == Kind.ToExtraction) return RepoWorld.ZoneFloor(point);
             // Where you stand is not always floor a cart can reach (under a table, on a ledge, by a wall):
-            // then the nearest that is, within 5 m.
+            // then the nearest that is, within 5 m, and that you can see: the nearest alone was once behind
+            // the wall of his room (live check 2026-12-11: he stood on a bed).
             var feet = player.Feet;
-            if (!NavPath.Floor(feet, 2f, out _) && NavPath.Floor(feet, 5f, out var near)) return near;
+            if (NavPath.Floor(feet, 2f, out _)) return feet;
+            if (Job.FloorSeenFrom(feet, feet + Vector3.up * 1.2f, 5f, out var seen)) return seen;
+            if (NavPath.Floor(feet, 5f, out var near)) return near;
             return feet;
         }
 
@@ -800,6 +827,32 @@ namespace AstraRepo
                     }
                     if (way.Step(f, WalkPace) || Flat(her.Position - at) < 1.1f)
                     {
+                        // Only what she can reach and see: where her way ended behind a wall, she pulled
+                        // things through it (live check 2026-12-11).
+                        float off = Flat(her.Position - at);
+                        if (off > 2f)
+                        {
+                            ItemFailed($"she cannot get to it: {off:0.0} m off where her way ends");
+                            return;
+                        }
+                        // A wall is the level's own (no rigidbody: a chair or a box is not one), between it and
+                        // her at every height (under a table it is seen from low, on a shelf from high).
+                        string wallName = null;
+                        foreach (float h in WallLooks)
+                        {
+                            if (!Physics.Linecast(her.Position + Vector3.up * h, at, out var wall, SightMask, QueryTriggerInteraction.Ignore)
+                                || wall.rigidbody != null)
+                            {
+                                wallName = null;
+                                break;
+                            }
+                            wallName = wall.collider.name;
+                        }
+                        if (wallName != null)
+                        {
+                            ItemFailed($"she cannot get to it: {wallName} between");
+                            return;
+                        }
                         carry.Take(body, Gentle(item));
                         raised = false;
                         outOver = false;
