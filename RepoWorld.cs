@@ -180,13 +180,13 @@ namespace AstraRepo
 
         /// <summary>Whether <paramref name="at"/> lies inside <paramref name="point"/>'s zone (its area's
         /// bounds, a little shrunk).</summary>
-        public static bool InZone(Component point, Vector3 at)
+        public static bool InZone(Component point, Vector3 at, float margin = 0.4f)
         {
             var area = AreaOf(point);
             var col = area != null ? area.GetComponent<Collider>() : null;
             if (col == null) return (at - point.transform.position).sqrMagnitude < 4f;
             var b = col.bounds;
-            b.Expand(new Vector3(-0.4f, 0, -0.4f));
+            b.Expand(new Vector3(-2f * margin, 0, -2f * margin));
             at.y = b.center.y;
             return b.Contains(at);
         }

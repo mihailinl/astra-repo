@@ -329,7 +329,9 @@ namespace AstraRepo
                     break;
                 default:
                     if (RepoWorld.PointFinished(point)) { Ended = Work.End.done; return; }
-                    wantMove = !RepoWorld.InZone(point, at);
+                    // All of it in, not just its middle: what sticks out is not counted, and a full
+                    // cart's load may be crushed at the edge. Or, a zone smaller than the cart: at its middle.
+                    wantMove = !Carts.WhollyInZone(Cart, point) && toGoal > 0.4f;
                     if (!wantMove && Speed < 0.3f) { Ended = Work.End.done; return; }
                     break;
             }

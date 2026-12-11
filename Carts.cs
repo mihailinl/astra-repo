@@ -101,6 +101,20 @@ namespace AstraRepo
             return true;
         }
 
+        /// <summary>Whether the whole of the box loot lies in is inside the extraction point's zone (its four
+        /// bottom corners, 15 cm in): only then does the zone count all of it (live check 2026-12-11: a cart
+        /// half in the zone).</summary>
+        public static bool WhollyInZone(Component cart, Component point)
+        {
+            Box(cart, out var centre, out var rotation, out var size);
+            for (int i = 0; i < 4; i++)
+            {
+                var corner = centre + rotation * new Vector3((i & 1) == 0 ? -size.x / 2 : size.x / 2, -size.y / 2, (i & 2) == 0 ? -size.z / 2 : size.z / 2);
+                if (!RepoWorld.InZone(point, corner, 0.15f)) return false;
+            }
+            return true;
+        }
+
         /// <summary>
         /// How full it is, 0..1: the volume of what lies in it against its box's (a rough measure: loot
         /// does not pack like sand). Above <see cref="Full"/> she brings no more.
