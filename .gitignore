@@ -3,4 +3,7 @@ obj/
 GameDir.props.user
 astra-gi.zip
 bepinex-dist/
-nuget-local/
+# What tools/fetch.sh downloads
+nuget-local/*
+!nuget-local/.gitkeep
+foundation/

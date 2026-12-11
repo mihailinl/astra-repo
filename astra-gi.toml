@@ -3,10 +3,18 @@ schema = 1
 [integration]                      # metadata: shown to the user, never acted on
 id = "astra.repo"
 name = "Astra for R.E.P.O."
-version = "0.2.2"
+version = "0.3.0"
 authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-repo"
+
+[integration.description]          # what she does in this game, shown in Games (en required, <= 600)
+en = 'Follows you, waits where you leave her or comes when called. On request she pushes the cart after you, to you or to an extraction point, gently gathers the valuables you found into it, carries what you look at and helps you lift heavy things. Says what is left to the goal, where the cart, the exit and the nearest loot are, and what the thing you look at is worth. In Games turn on "AI may act"; the cart and items also need "She may act in the game".'
+ru = "Ходит за тобой, ждёт на месте или подходит по зову. По просьбе возит тележку за тобой, к тебе или к точке выгрузки, бережно собирает в неё найденные ценности, несёт то, на что ты смотришь, и помогает поднять тяжёлое. Скажет, сколько осталось до цели, где тележка, выход и ближняя ценность, и сколько стоит вещь, на которую ты смотришь. Включи в «Играх» «ИИ может действовать»; тележка и вещи — ещё «Она может действовать в игре»."
+
+# The mod loader's proxy this places in the game's folder (the [[files]] row for winhttp.dll below).
+[integration.loader]
+proxies = ["winhttp.dll"]
 
 # What this integration asks of Astra: the [[config_writes]] row below hands it the avatar bridge's
 # ${bridge_token}, which only the "presentation" capability allows (the Workshop catalogue refuses a
@@ -14,6 +22,131 @@ repo = "https://github.com/mihailinl/astra-repo"
 # that does not know the table reads past it.
 [integration.capabilities]
 companion = ["presentation"]
+
+# Astra Link (AstraPlugins spec/games/link-v1.md): what her AI may do in R.E.P.O. and what it is told.
+# RepoLink.cs answers it. Every schema is in astra/.
+[integration.link]
+context = "astra/context.json"
+shares_other_players = false
+skill = "astra/SKILL.md"
+# No talk: the person speaks to her through Astra's own chat, voice key or wake word, never a key in the
+# game.
+
+[[integration.link.tools]]
+name = "move"
+description = "Follow the player, wait where you stand, or walk up to the player (leaving any work you do for them)"
+params = "astra/tools/move.json"
+result = "astra/tools/move.result.json"
+danger = "low"
+companion = true
+
+[[integration.link.tools]]
+name = "look_at"
+description = "Turn to the player, the nearest known valuable, the cart or the extraction point for a few seconds"
+params = "astra/tools/look_at.json"
+result = "astra/tools/look_at.result.json"
+danger = "low"
+companion = true
+
+[[integration.link.tools]]
+name = "haul_status"
+description = "How the level goes: the extraction goal, what is in its zone and in carts, known loot still loose"
+params = "astra/tools/haul_status.json"
+result = "astra/tools/haul_status.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "valuables_nearby"
+description = "Known loose valuables within 20 m of the player: count, worth, and the nearest one's worth, size, place, fragility"
+params = "astra/tools/valuables_nearby.json"
+result = "astra/tools/valuables_nearby.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "what_is_this"
+description = "What the player holds or looks at: a valuable's worth, size and fragility, or what a cart holds"
+params = "astra/tools/what_is_this.json"
+result = "astra/tools/what_is_this.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "where_is"
+description = "Where the extraction point, the cart or the nearest known valuable is from the player"
+params = "astra/tools/where_is.json"
+result = "astra/tools/where_is.result.json"
+danger = "low"
+
+# Her work (link-v1.md §5 "Actions in the game"): cart, collect and carry move the game's own objects,
+# with forces, at a player's pace: danger = "game", only when you ask, only in a game you play alone,
+# never behind a card. stop_work is the stops tool every GI with game tools declares.
+[[integration.link.tools]]
+name = "cart"
+description = "Push the cart by its handle: behind the player, to them, into the extraction zone, or let go of it"
+params = "astra/tools/cart.json"
+result = "astra/tools/cart.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "collect"
+description = "Carry known loose valuables near the player or the cart into the cart, one by one, gently"
+params = "astra/tools/collect.json"
+result = "astra/tools/collect.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "carry"
+description = "Carry the valuable the player holds or looks at, gently, into the cart, the extraction zone or to the player"
+params = "astra/tools/carry.json"
+result = "astra/tools/carry.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "help_lift"
+description = "Lift with the player the heavy thing they hold (a valuable or not): you take its other side with your beam until they let go"
+params = "astra/tools/help_lift.json"
+result = "astra/tools/help_lift.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "stop_work"
+description = "Stop whatever you do for the player (the cart, collecting, carrying) at once"
+params = "astra/tools/stop_work.json"
+result = "astra/tools/stop_work.result.json"
+danger = "low"
+stops = true
+companion = true
+
+[[integration.link.events]]
+name = "session_started"
+data = "astra/events/session_started.json"
+
+[[integration.link.events]]
+name = "session_ended"
+data = "astra/events/session_ended.json"
+
+[[integration.link.events]]
+name = "player_hurt"
+data = "astra/events/player_hurt.json"
+
+[[integration.link.events]]
+name = "player_died"
+data = "astra/events/player_died.json"
+speaks = true
+
+[[integration.link.events]]
+name = "player_revived"
+data = "astra/events/player_revived.json"
+
+[[integration.link.events]]
+name = "goal_reached"
+data = "astra/events/goal_reached.json"
+speaks = true
+
+# How her work for you ended, when it ended on its own or by the game's rules (link-v1.md §5
+# "work_ended"): never for a job your own call ended (stop_work, a new job, move), whose result says it.
+[[integration.link.events]]
+name = "work_ended"
+data = "astra/events/work_ended.json"
 
 [target]                           # which game
 steam_appid = 3241660

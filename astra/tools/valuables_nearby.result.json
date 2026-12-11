@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "count",
+    "total_value"
+  ],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "Known loose valuables within 20 m of the player"
+    },
+    "total_value": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "Their worth"
+    },
+    "nearest_value": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000
+    },
+    "nearest_size": {
+      "type": "string",
+      "enum": [
+        "tiny",
+        "small",
+        "medium",
+        "big",
+        "wide",
+        "tall",
+        "very_tall",
+        "unknown"
+      ]
+    },
+    "nearest_m": {
+      "type": "number",
+      "minimum": 0
+    },
+    "nearest_direction": {
+      "type": "string",
+      "enum": [
+        "ahead",
+        "ahead_right",
+        "right",
+        "behind_right",
+        "behind",
+        "behind_left",
+        "left",
+        "ahead_left",
+        "here"
+      ],
+      "description": "Where it is as the player faces"
+    },
+    "nearest_height": {
+      "type": "string",
+      "enum": [
+        "above",
+        "below",
+        "level"
+      ]
+    },
+    "nearest_fragility": {
+      "type": "string",
+      "enum": [
+        "sturdy",
+        "normal",
+        "fragile",
+        "very_fragile"
+      ]
+    }
+  }
+}

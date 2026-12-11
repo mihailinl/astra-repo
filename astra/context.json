@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "where",
+    "health_pct",
+    "her_work"
+  ],
+  "properties": {
+    "where": {
+      "type": "string",
+      "enum": [
+        "level",
+        "shop",
+        "truck",
+        "menu"
+      ],
+      "description": "Where the player is: a level, the shop, the truck between levels, or a menu or loading screen"
+    },
+    "health_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "The player's health, in steps of 5"
+    },
+    "her_work": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "pushing_cart",
+        "collecting",
+        "carrying",
+        "lifting_together"
+      ],
+      "description": "What you are doing for the player"
+    },
+    "point_goal": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "A level: the dollars the extraction point to fill asks for"
+    },
+    "in_zone_now": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "A level: the dollars in the open extraction point's zone now"
+    },
+    "in_carts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "A level: the dollars lying in the level's carts"
+    },
+    "points_done": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "A level: extraction points whose goal was reached"
+    },
+    "points_total": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "A level: all its extraction points"
+    }
+  }
+}

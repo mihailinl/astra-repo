@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "held"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "valuable",
+        "cart",
+        "small_cart",
+        "item",
+        "nothing"
+      ],
+      "description": "What the player holds with the grab beam, else looks at"
+    },
+    "held": {
+      "type": "boolean",
+      "description": "The player holds it"
+    },
+    "value": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "A valuable: its worth now; a cart: what lies in it"
+    },
+    "value_found": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "A valuable: its worth when it was found"
+    },
+    "size": {
+      "type": "string",
+      "enum": [
+        "tiny",
+        "small",
+        "medium",
+        "big",
+        "wide",
+        "tall",
+        "very_tall",
+        "unknown"
+      ]
+    },
+    "fragility": {
+      "type": "string",
+      "enum": [
+        "sturdy",
+        "normal",
+        "fragile",
+        "very_fragile"
+      ]
+    },
+    "she_can_carry": {
+      "type": "boolean",
+      "description": "You are strong enough to carry it"
+    }
+  }
+}

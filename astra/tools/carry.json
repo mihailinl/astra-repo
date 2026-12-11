@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "to"
+  ],
+  "properties": {
+    "to": {
+      "type": "string",
+      "enum": [
+        "cart",
+        "extraction",
+        "player"
+      ],
+      "description": "Where to carry the valuable the player holds or looks at"
+    }
+  }
+}

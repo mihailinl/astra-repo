@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Astra for R.E.P.O.: a game integration on the Astra Unity foundation, built from PUBLIC
        inputs only (the Astra SDK, BepInEx.Core, UnityEngine.Modules) — never the game's own
-       files. Every game type (PlayerController, PlayerAvatar, PlayerCollisionController,
-       CameraUtils) is reached by NAME at run time through Astra.Sdk.GameType
+       files. Every game type (the player, the round, the loot, the carts: members.tsv lists them)
+       is reached by NAME at run time through Astra.Sdk.GameType
        (GAME-INTEGRATION-MANIFEST.md §6): no GameDir, no reference to the game's assemblies, and
        no publicizer (R.E.P.O.'s player state used to need the BepInEx community's
        AssemblyPublicizer to read its internal fields; reflection reads them directly).
@@ -19,8 +19,12 @@
     <Nullable>disable</Nullable>
     <BepInExPluginGuid>astra.repo</BepInExPluginGuid>
     <BepInExPluginName>Astra for R.E.P.O.</BepInExPluginName>
-    <Version>0.2.2</Version>
+    <!-- Keep equal to [integration].version in astra-gi.toml and version in astra-item.toml. -->
+    <Version>0.3.0</Version>
     <SteamAppId>3241660</SteamAppId>
+    <!-- The Astra foundation release this builds against: its SDK (tools/fetch.sh puts the pinned
+         package into nuget-local/) and the foundation astra-gi.zip bundles. -->
+    <AstraVersion>0.10.0</AstraVersion>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <!-- This machine only (git ignores it): the Astra SDK's LOCAL feed, for building against an
@@ -29,10 +33,16 @@
   <Import Project="GameDir.props.user" Condition="Exists('GameDir.props.user')" />
 
   <ItemGroup>
-    <PackageReference Include="Astra.Unity.Sdk" Version="[0.5.0,1)" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Astra.Unity.Sdk" Version="[$(AstraVersion),1)" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="BepInEx.PluginInfoProps" Version="2.1.0" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
     <PackageReference Include="UnityEngine.Modules" Version="2021.3.45" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Developer tools (tools/MockLink) are projects of their own, never part of the plugin. -->
+  <ItemGroup>
+    <Compile Remove="tools/**;foundation/**" />
+    <None Remove="tools/**;foundation/**" />
   </ItemGroup>
 
   <!-- The installed-version marker the Astra client reads, beside the plugin. -->

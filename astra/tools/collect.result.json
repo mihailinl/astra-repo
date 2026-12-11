@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "started"
+  ],
+  "properties": {
+    "started": {
+      "type": "boolean"
+    },
+    "known_near": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "Known loose valuables there that you can carry and that fit in the cart"
+    },
+    "max_items": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "cart_m": {
+      "type": "number",
+      "minimum": 0,
+      "description": "How far the cart is from you"
+    }
+  }
+}

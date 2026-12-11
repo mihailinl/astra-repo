@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "follow",
+        "come",
+        "park",
+        "to_extraction"
+      ],
+      "description": "follow: push the cart behind the player wherever they go; come: bring it to the player; park: let go of it where it is; to_extraction: push it into the extraction point's zone"
+    }
+  }
+}

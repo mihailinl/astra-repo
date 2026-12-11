@@ -1,64 +1,49 @@
 #!/bin/bash
-# Lay out astra-gi.zip LOCALLY exactly as GAME-INTEGRATION-MANIFEST.md §3/§5 describe, from a local
-# foundation build and a local BepInEx distribution — no CI needed to test the layout.
+# Lay out astra-gi.zip, the one file Astra installs from this repository's GitHub release: the
+# foundation's own zip as tools/fetch.sh unpacked it (BepInEx, Doorstop's winhttp.dll and
+# doorstop_config.ini, the foundation in BepInEx/plugins/Astra/, their licences), plus this
+# plugin in BepInEx/plugins/AstraRepo/, this repository's astra-gi.toml, astra/ (what its
+# [integration.link] names) and its LICENSE.
 #
-# Usage: tools/make-astra-gi.sh
-#   FOUNDATION_DIR=<dir>   the foundation's Mono install folder, i.e. the content of
-#                          BepInEx/plugins/Astra/ (default: ../astra-bepinex/artifacts/foundation-mono
-#                          — build it there first with `tools/pack.sh`, from this repo's sibling checkout)
-#   BEPINEX_DIST=<dir>     an unpacked BepInEx_win_x64_5.4.23.5.zip (default: ./bepinex-dist)
-#   CONFIG=<Debug|Release> this repo's own build configuration to ship (default: Release)
-#
-# .github/workflows/release.yml does the same layout in CI, from a BepInEx zip it downloads and
-# verifies by digest and a foundation release asset (still a TODO placeholder there — the
-# foundation has no GitHub release yet).
+# Usage: bash tools/fetch.sh && dotnet build -c Release && bash tools/make-astra-gi.sh
+#   ASTRA_BUILD_DIR=<dir>  this plugin's build made elsewhere (-p:BaseOutputPath); default bin/Release/<tfm>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ASSEMBLY_NAME=AstraRepo
-PLUGIN_FOLDER=AstraRepo
-TFM=netstandard2.1
-CONFIG=${CONFIG:-Release}
+NAME=AstraRepo
+TFM=$(sed -n 's:.*<TargetFramework>\(.*\)</TargetFramework>.*:\1:p' "$NAME.csproj" | head -1)
+BUILD=${ASTRA_BUILD_DIR:-bin/Release/$TFM}
+FOUNDATION=foundation/unpacked
 
-FOUNDATION_DIR=${FOUNDATION_DIR:-../astra-bepinex/artifacts/foundation-mono}
-BEPINEX_DIST=${BEPINEX_DIST:-./bepinex-dist}
-
-for need in "$FOUNDATION_DIR/BepInEx/plugins/Astra/Astra.Unity.dll" "$BEPINEX_DIST/BepInEx/core/BepInEx.dll" "bin/$CONFIG/$TFM/$ASSEMBLY_NAME.dll"; do
-  [ -f "$need" ] || { echo "make-astra-gi.sh: missing '$need' — build the foundation (tools/pack.sh in astra-bepinex), unpack BepInEx into BEPINEX_DIST, and 'dotnet build -c $CONFIG' this repo first" >&2; exit 1; }
+for need in "$FOUNDATION/BepInEx/plugins/Astra/Astra.Unity.dll" "$FOUNDATION/doorstop_config.ini" "$BUILD/$NAME.dll" "$BUILD/astra-item.json" astra-gi.toml astra/context.json astra/SKILL.md LICENSE; do
+  [ -f "$need" ] || { echo "make-astra-gi.sh: missing $need: run tools/fetch.sh and 'dotnet build -c Release' first" >&2; exit 1; }
 done
 
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-
-mkdir -p "$OUT/BepInEx/core" "$OUT/BepInEx/plugins/$PLUGIN_FOLDER" "$OUT/licenses"
-
-# BepInEx 5's core (preloader, Harmony, …) — never its config: BepInEx writes BepInEx.cfg itself
-# on first run, with its own real defaults.
-cp -r "$BEPINEX_DIST/BepInEx/core/." "$OUT/BepInEx/core/"
-
-# The foundation — one copy; every integration's zip bundles it (manifest §5).
-cp -r "$FOUNDATION_DIR/BepInEx/plugins/Astra" "$OUT/BepInEx/plugins/Astra"
-
-# This integration's own build.
-cp "bin/$CONFIG/$TFM/$ASSEMBLY_NAME.dll" "$OUT/BepInEx/plugins/$PLUGIN_FOLDER/"
-cp "bin/$CONFIG/$TFM/astra-item.json" "$OUT/BepInEx/plugins/$PLUGIN_FOLDER/"
-
-# Beside the exe: Doorstop's proxy (verified by the digest astra-gi.toml pins) and our own
-# doorstop_config.ini (shipped with enabled = false — see that file's own comment).
-cp "$BEPINEX_DIST/winhttp.dll" "$OUT/winhttp.dll"
-cp doorstop_config.ini "$OUT/doorstop_config.ini"
-
-# Licences for everything bundled (manifest §2): this integration's own, BepInEx's LGPL-2.1 (with
-# a link to its source), and the foundation's MIT. Not named by any [[files]]/[[game_files]] row,
-# so Astra's installer ignores them — they ship in the zip for compliance, and
-# astra-gi.toml's [integration].license is what Astra shows on the consent sheet.
-cp LICENSE "$OUT/licenses/astra-repo-LICENSE.txt"
-cp licenses/BepInEx-LICENSE.txt "$OUT/licenses/BepInEx-LICENSE.txt"
-cp licenses/astra-foundation-LICENSE.txt "$OUT/licenses/astra-foundation-LICENSE.txt"
-
+cp -r "$FOUNDATION/." "$OUT/"
+rm -f "$OUT/astra-gi.toml"          # the foundation's own manifest: this repository's replaces it
+mkdir -p "$OUT/BepInEx/plugins/$NAME" "$OUT/licenses"
+cp "$BUILD/$NAME.dll" "$BUILD/astra-item.json" "$OUT/BepInEx/plugins/$NAME/"
 cp astra-gi.toml "$OUT/astra-gi.toml"
+cp -r astra "$OUT/astra"               # Astra Link's schemas and skill, which [integration.link] names
+cp LICENSE "$OUT/licenses/$NAME-LICENSE.txt"
 
 rm -f astra-gi.zip
-( cd "$OUT" && zip -qr - . ) > astra-gi.zip
-echo "wrote $(pwd)/astra-gi.zip:"
-unzip -l astra-gi.zip
+if command -v zip >/dev/null; then
+  ( cd "$OUT" && zip -qr - . ) > astra-gi.zip
+else
+  # No zip (Git Bash on Windows): Python's zipfile, the same layout. `py` is the Windows launcher;
+  # python3 there may be the Store's stub, which runs nothing.
+  PY=$(command -v python3 >/dev/null && python3 -c 'pass' 2>/dev/null && echo python3 || echo py)
+  "$PY" - "$OUT" astra-gi.zip <<'PYEOF'
+import os, sys, zipfile
+root, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for d, _, files in sorted(os.walk(root)):
+        for f in sorted(files):
+            p = os.path.join(d, f)
+            z.write(p, os.path.relpath(p, root).replace(os.sep, "/"))
+PYEOF
+fi
+echo "wrote $(pwd)/astra-gi.zip (sha256 $(sha256sum astra-gi.zip | cut -c1-16)…)"
