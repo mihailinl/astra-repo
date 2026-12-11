@@ -85,6 +85,23 @@ namespace AstraRepo
         /// rotation and its size in the world.</summary>
         static readonly System.Collections.Generic.HashSet<int> logged = new System.Collections.Generic.HashSet<int>();
 
+        /// <summary>The same box with its y up: the cart's "In Cart" box lies on its side (its own y runs
+        /// along the cart, its z up), and set by its own axes everything went to the handle's end (live check
+        /// 2026-12-11). Its longer level axis is z.</summary>
+        static void Upright(Quaternion raw, Vector3 rawSize, out Quaternion rotation, out Vector3 size)
+        {
+            var axes = new[] { raw * Vector3.right, raw * Vector3.up, raw * Vector3.forward };
+            var lengths = new[] { rawSize.x, rawSize.y, rawSize.z };
+            int up = 0;
+            for (int i = 1; i < 3; i++) if (Mathf.Abs(axes[i].y) > Mathf.Abs(axes[up].y)) up = i;
+            int a = (up + 1) % 3, b = (up + 2) % 3;
+            int along = lengths[a] >= lengths[b] ? a : b, across = along == a ? b : a;
+            var forward = new Vector3(axes[along].x, 0, axes[along].z);
+            if (forward.sqrMagnitude < 1e-6f) forward = Vector3.forward;
+            rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
+            size = new Vector3(lengths[across], lengths[up], lengths[along]);
+        }
+
         public static bool Box(Component cart, out Vector3 centre, out Quaternion rotation, out Vector3 size)
         {
             var box = InCartBox.Get(cart);
@@ -100,9 +117,8 @@ namespace AstraRepo
             // (PhysGrabCart's Physics.OverlapBox(inCart.position, inCart.localScale / 2, inCart.rotation)), not
             // the collider's centre and size: by those, things went onto the handle (live check 2026-12-11).
             centre = box.position;
-            rotation = box.rotation;
             var s = box.lossyScale;
-            size = new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+            Upright(box.rotation, new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)), out rotation, out size);
             if (!logged.Contains(cart.GetInstanceID()))
             {
                 logged.Add(cart.GetInstanceID());

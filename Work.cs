@@ -1168,10 +1168,9 @@ namespace AstraRepo
             float xNeg = size.x * 0.5f, xPos = xNeg, zNeg = size.z * 0.5f, zPos = zNeg;
             var handleAt = Quaternion.Inverse(rotation) * (Carts.Handle(cart) - centre);
             float handleZ = handleAt.z;
-            // The box reaches over the handle (its point lay 0.31 m from the middle of a 1.13 m box, and
-            // things set at the middle lay against the handle's end, live check 2026-12-11): that end's wall
-            // is taken a hand short of the handle point.
-            if (handleZ > 0) zPos = Mathf.Min(zPos - 0.15f, handleZ - 0.35f); else zNeg = Mathf.Min(zNeg - 0.15f, -handleZ - 0.35f);
+            // At the handle's end a hand more, and never past the handle point (it lies at that end's wall of
+            // the game's box: 0.31 m from the middle of a box 0.61 m deep, live check 2026-12-11).
+            if (handleZ > 0) zPos = Mathf.Min(zPos, handleZ) - 0.15f; else zNeg = Mathf.Min(zNeg, -handleZ) - 0.15f;
             float xMin = -xNeg + half, xMax = xPos - half, zMin = -zNeg + half, zMax = zPos - half;
             if (xMin > xMax) xMin = xMax = (xMin + xMax) * 0.5f;
             if (zMin > zMax) zMin = zMax = (zMin + zMax) * 0.5f;
