@@ -1055,21 +1055,32 @@ namespace AstraRepo
             // were set down at the very edge, "a little more and they would have fallen outside", live
             // check 2026-12-11).
             float half = Mathf.Max(b.extents.x, b.extents.z) + 0.06f;
-            float spanX = Mathf.Max(0f, size.x * 0.5f - half), spanZ = Mathf.Max(0f, size.z * 0.5f - half);
-            float fh = Mathf.Min(half, Mathf.Min(size.x, size.z) * 0.5f);
-            var extents = new Vector3(fh, 0.05f, fh);
-            float best = float.MaxValue;
-            cartSpot = new Vector3(0, -size.y * 0.5f, 0);
             // The cart's own parts over its floor (its handle at one end) are not things in it: those spots
             // looked full, and everything went to the other end on top of one another (live check
             // 2026-12-11). Of the cart, only its floor counts.
             var cartBody = Carts.Body(cart);
             float floorY = centre.y - size.y * 0.5f + 0.1f;
+            // Its walls, measured: the cart's "in the cart" box is not its tray (things still went too near
+            // the handle's end, live check 2026-12-11). From the middle, low over the floor, to the first
+            // of the cart's own colliders each way.
+            var low = new Vector3(centre.x, floorY + 0.05f, centre.z);
+            var ax = rotation * Vector3.right;
+            var az = rotation * Vector3.forward;
+            float xPos = Wall(low, ax, size.x * 0.5f + 0.3f, cartBody), xNeg = Wall(low, -ax, size.x * 0.5f + 0.3f, cartBody);
+            float zPos = Wall(low, az, size.z * 0.5f + 0.3f, cartBody), zNeg = Wall(low, -az, size.z * 0.5f + 0.3f, cartBody);
+            float xMin = -xNeg + half, xMax = xPos - half, zMin = -zNeg + half, zMax = zPos - half;
+            if (xMin > xMax) xMin = xMax = (xPos - xNeg) * 0.5f;
+            if (zMin > zMax) zMin = zMax = (zPos - zNeg) * 0.5f;
+            var middle = new Vector2((xPos - xNeg) * 0.5f, (zPos - zNeg) * 0.5f);
+            float fh = Mathf.Min(half, Mathf.Min(xPos + xNeg, zPos + zNeg) * 0.5f);
+            var extents = new Vector3(fh, 0.05f, fh);
+            float best = float.MaxValue;
+            cartSpot = new Vector3(middle.x, -size.y * 0.5f, middle.y);
             int full = 0;
             for (int ix = 0; ix < 3; ix++)
                 for (int iz = 0; iz < 4; iz++)
                 {
-                    float lx = spanX * (ix - 1), lz = spanZ * (iz / 1.5f - 1f);
+                    float lx = Mathf.Lerp(xMin, xMax, ix / 2f), lz = Mathf.Lerp(zMin, zMax, iz / 3f);
                     var top = centre + rotation * new Vector3(lx, size.y * 0.5f + 0.3f, lz);
                     float land = top.y;
                     bool blocked = false;
@@ -1090,7 +1101,7 @@ namespace AstraRepo
                         }
                         if (!float.IsInfinity(d)) land = top.y - d; // nothing under it: no floor seen there, not a place
                     }
-                    float score = land + 0.08f * new Vector2(lx, lz).magnitude;
+                    float score = land + 0.08f * (new Vector2(lx, lz) - middle).magnitude;
                     if (score < best)
                     {
                         best = score;
@@ -1099,7 +1110,18 @@ namespace AstraRepo
                 }
             cartSpotKnown = true;
             Plugin.Log?.LogInfo($"carry: {item.name} goes to ({cartSpot.x:0.00}, {cartSpot.z:0.00}) in the cart, landing {best:0.00} "
-                + $"(floor {floorY - 0.1f:0.00}; box {size.x:0.00}x{size.z:0.00}, its reach {spanX:0.00}x{spanZ:0.00}; {full} of 12 spots full)");
+                + $"(floor {floorY - 0.1f:0.00}; box {size.x:0.00}x{size.z:0.00}, walls x -{xNeg:0.00}/+{xPos:0.00} z -{zNeg:0.00}/+{zPos:0.00}; {full} of 12 spots full)");
+        }
+
+        /// <summary>How far from <paramref name="from"/> along <paramref name="dir"/> the cart's own wall is
+        /// (things in it skipped), at most <paramref name="max"/>.</summary>
+        float Wall(Vector3 from, Vector3 dir, float max, Rigidbody cartBody)
+        {
+            int n = Physics.RaycastNonAlloc(from, dir, hitsBelow, max, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float d = max;
+            for (int i = 0; i < n; i++)
+                if (cartBody != null && hitsBelow[i].rigidbody == cartBody && hitsBelow[i].distance > 0f) d = Mathf.Min(d, hitsBelow[i].distance);
+            return d;
         }
 
         /// <summary>How far its underside (<paramref name="bottom"/>, a height) is above whatever lies under
