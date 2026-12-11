@@ -3,6 +3,7 @@ using Astra.Sdk;
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
+using UnityEngine;
 
 namespace AstraRepo
 {
@@ -45,6 +46,11 @@ namespace AstraRepo
                 astra.DeclareParam(fact, ParamType.Bool);
             astra.Defaults.MatchPlayerHeight = HeightShare;
             astra.Defaults.TeleportDistance = 20f;
+            // What she bumps into: everything a ray meets, but the level's NavmeshOnly boxes, which only
+            // shape the navigation mesh and stop nobody (she was held up by 'NavMesh Box (1)' on her way to
+            // you, live check 2026-12-12).
+            int navOnly = LayerMask.NameToLayer("NavmeshOnly");
+            if (navOnly >= 0) astra.Defaults.GroundMask = Physics.DefaultRaycastLayers & ~(1 << navOnly);
             astra.UseCamera(() => MainCamera.Get(CameraUtilsType.Static<object>("Instance")));
             astra.UsePlayer(_ => RepoPlayer.Locate());
             var orders = new Orders();
