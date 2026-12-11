@@ -657,8 +657,8 @@ namespace AstraRepo
         readonly List<Vector3> corners = new List<Vector3>();
         Vector3 holdAt, hand;
         /// <summary>Lifting: it is up at her chest's height, now on to her.</summary>
-        bool raised;
-        Vector3 liftFrom;
+        bool raised, outOver;
+        Vector3 liftFrom, outDir;
 
         public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
         {
@@ -796,7 +796,9 @@ namespace AstraRepo
                     {
                         carry.Take(body, Gentle(item));
                         raised = false;
+                        outOver = false;
                         liftFrom = body.worldCenterOfMass;
+                        outDir = FlatDir(her.Position - liftFrom);
                         Go(Phase.Lift);
                     }
                     return;
@@ -820,8 +822,21 @@ namespace AstraRepo
             {
                 case Phase.Lift:
                 {
-                    f.Hold(at);
                     var com = body.worldCenterOfMass;
+                    // High up (a shelf over her head): she steps back while she takes it, so that what she
+                    // lowers comes down in front of the shelf, not onto it (live check 2026-12-11: a kettle
+                    // from a 2.9 m shelf, pulled down toward her chest under it, caught and lost value).
+                    bool high = liftFrom.y - her.Position.y > chest + 0.5f;
+                    if (high)
+                    {
+                        var back = new Vector3(liftFrom.x, her.Position.y, liftFrom.z) + outDir * 1.7f;
+                        if (NavPath.Floor(back, 1f, out var onFloor)) back = onFloor;
+                        float off = Flat(back - her.Position);
+                        var face = FlatDir(at - her.Position);
+                        if (off > 0.05f) Walker.Place(f, her.Position + FlatDir(back - her.Position) * Mathf.Min(off, 1.2f * f.DeltaTime), face, 6f);
+                        else f.Hold(at);
+                    }
+                    else f.Hold(at);
                     bool under = false;
                     if (!raised)
                     {
@@ -835,9 +850,29 @@ namespace AstraRepo
                         carry.Target = new Vector3(liftFrom.x, y, liftFrom.z) + toHer * 0.5f;
                         if (carry.Gap < 0.2f) raised = true;
                     }
-                    else carry.Target = holdAt;
-                    if (raised && carry.Gap < 0.3f) Go(Phase.Haul);
-                    else if (InPhase > 6f)
+                    else
+                    {
+                        // Then to her chest, and only there does she walk off with it. The gap is to what it is
+                        // pulled to now: on the frame it came out, it was still the way out (a kettle from a
+                        // 2.9 m shelf was hauled from up there and lost value, live check 2026-12-11).
+                        // From high up: out over where she holds things first, at the height it came out at,
+                        // then down.
+                        if (high && !outOver)
+                        {
+                            carry.Target = new Vector3(holdAt.x, Mathf.Max(com.y, holdAt.y), holdAt.z);
+                            if (Flat(com - holdAt) < 0.25f) outOver = true;
+                        }
+                        else
+                        {
+                            carry.Target = holdAt;
+                            if (carry.Gap < 0.3f)
+                            {
+                                Go(Phase.Haul);
+                                return;
+                            }
+                        }
+                    }
+                    if (InPhase > (high ? 9f : 6f))
                         ItemFailed($"it did not lift (gap {carry.Gap:0.00} m{(raised ? "" : under ? ", drawing it out from under something" : ", drawing it out")}; "
                             + $"moved {Vector3.Distance(com, liftFrom):0.00} m, from {liftFrom} toward {carry.Target}, her at {her.Position}"
                             + $"{(body.isKinematic ? ", kinematic" : "")}{(body.useGravity ? "" : ", no gravity")}, {body.mass:0.0} kg)");
