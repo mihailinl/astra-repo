@@ -393,6 +393,7 @@ namespace AstraRepo
         float valueAtStart;
         Phase phase;
         float phaseAt, itemAt;
+        readonly HashSet<int> passedOver = new HashSet<int>();
         readonly RigidbodyCarry carry = new RigidbodyCarry();
         readonly Walker way = new Walker();
         readonly List<Vector3> corners = new List<Vector3>();
@@ -475,12 +476,12 @@ namespace AstraRepo
             }
             if (body == null || Valuables.Broken(item))
             {
-                ItemFailed();
+                ItemFailed(body == null ? "it has no body" : "it broke");
                 return;
             }
             if (Time.time - itemAt > ItemTimeout)
             {
-                ItemFailed();
+                ItemFailed("it took too long");
                 return;
             }
             var her = f.Her;
@@ -498,13 +499,13 @@ namespace AstraRepo
                     if (Valuables.Grabbed(item))
                     {
                         // You took it after all.
-                        ItemFailed(skipOnly: true);
+                        ItemFailed("you took it", skipOnly: true);
                         return;
                     }
                     var spot = at - FlatDir(at - her.Position) * 0.8f;
                     if (!wayToItem)
                     {
-                        if (!Route(her.Position, spot, corners, Reach * 3)) { ItemFailed(); return; }
+                        if (!Route(her.Position, spot, corners, Reach * 3)) { ItemFailed($"no way from her to it ({Flat(spot - her.Position):0.0} m, her {her.Position}, it {at})"); return; }
                         way.Set(corners);
                         wayToItem = true;
                     }
@@ -522,7 +523,7 @@ namespace AstraRepo
             {
                 // You grabbed it from her: hers no longer.
                 carry.Release();
-                ItemFailed(skipOnly: true);
+                ItemFailed("you grabbed it from her", skipOnly: true);
                 return;
             }
             float chest = Mathf.Max(0.9f, halfHeight + 0.75f);
@@ -533,20 +534,20 @@ namespace AstraRepo
                     f.Hold(at);
                     carry.Target = holdAt;
                     if (carry.Gap < 0.3f) Go(Phase.Haul);
-                    else if (InPhase > 4f) ItemFailed();
+                    else if (InPhase > 4f) ItemFailed($"it did not lift (gap {carry.Gap:0.00} m)");
                     return;
                 case Phase.Haul:
                 {
                     var target = Destination(player, out float arriveWithin);
                     if (!way.HasPath)
                     {
-                        if (!Route(her.Position, target, corners, Reach * 8)) { ItemFailed(); return; }
+                        if (!Route(her.Position, target, corners, Reach * 8)) { ItemFailed($"no way from her to where it goes ({Flat(target - her.Position):0.0} m)"); return; }
                         way.Set(corners);
                     }
                     carry.Target = holdAt;
                     // She waits for what she carries when it lags behind (it caught on something).
                     float pace = carry.Gap > 1.0f ? 0 : carry.Using.MaxSpeed * 0.85f;
-                    if (carry.Gap > 3f && InPhase > 2f) { ItemFailed(); return; }
+                    if (carry.Gap > 3f && InPhase > 2f) { ItemFailed($"it fell behind ({carry.Gap:0.0} m)"); return; }
                     if (way.Step(f, pace) || Flat(her.Position - target) < arriveWithin) Go(Phase.Over);
                     return;
                 }
@@ -670,7 +671,15 @@ namespace AstraRepo
             foreach (var v in Valuables.LooseNear(around, CollectRange))
             {
                 if (skipped.Contains(v.GetInstanceID())) continue;
-                if (!Liftable(v) || !Fits(v, cart)) continue;
+                if (!Liftable(v) || !Fits(v, cart))
+                {
+                    if (passedOver.Add(v.GetInstanceID()))
+                    {
+                        Carts.Box(cart, out _, out _, out var box);
+                        Plugin.Log?.LogInfo($"collect: passed over {v.name}: {Valuables.Mass(v):0.0} kg of {MaxMassPerStrength * RepoPlayer.GrabStrength:0.0} she lifts, size {Valuables.BoundsOf(v).size} against the cart's box {box}");
+                    }
+                    continue;
+                }
                 return v;
             }
             return null;
@@ -678,8 +687,9 @@ namespace AstraRepo
 
         /// <summary>This item could not be brought: collecting goes on with another (up to
         /// <see cref="FailuresInARow"/>), one item ends failed.</summary>
-        void ItemFailed(bool skipOnly = false)
+        void ItemFailed(string why, bool skipOnly = false)
         {
+            Plugin.Log?.LogInfo($"carry: gave up on {(item != null ? item.name : "it")}: {why}");
             carry.Release();
             if (item != null) skipped.Add(item.GetInstanceID());
             if (!collect)
