@@ -735,14 +735,26 @@ namespace AstraRepo
                 }
                 case Phase.Down:
                 {
-                    var down = DropPoint(player) + Vector3.up * (halfHeight + 0.05f);
+                    // Set down, not dropped: lowered until its underside is on what lies below it (the
+                    // floor, the cart's bottom, what is already in it), and let go only there, still
+                    // (live check 2026-12-11: a guitar let go above the floor fell and lost value).
+                    var drop = DropPoint(player);
+                    var com = body.worldCenterOfMass;
+                    var b = Valuables.BoundsOf(item);
+                    float below = GapBelow(b.center, b.min.y);
+                    float y = float.IsInfinity(below) ? drop.y + halfHeight + 0.05f : com.y - (below - 0.02f);
+                    var down = new Vector3(drop.x, y, drop.z);
                     f.Hold(down);
                     carry.Target = down;
                     bool there = dest == Dest.Cart
                         ? Carts.Holds(cart, Valuables.GrabObject(item)) || Valuables.InCart(item)
                         : dest == Dest.Extraction ? RepoWorld.InZone(point, at) : true;
-                    if ((there && carry.Gap < 0.25f && carry.Speed < 0.3f) || InPhase > 4f)
+                    bool resting = below < 0.05f && carry.Speed < 0.25f;
+                    // Stuck short of it: let go once it is low enough not to hurt (a few cm), or at last.
+                    bool late = InPhase > 6f && below < 0.12f || InPhase > 10f;
+                    if (there && resting || late)
                     {
+                        if (!resting) Plugin.Log?.LogInfo($"carry: let {item.name} go {below:0.00} m above what is under it, after {InPhase:0} s");
                         carry.Release();
                         Go(Phase.Settle);
                     }
@@ -785,8 +797,25 @@ namespace AstraRepo
                 case Dest.Extraction:
                     return RepoWorld.ZoneFloor(point);
                 default:
-                    return player.Feet + FlatDir(player.Forward) * 1.0f;
+                    // Before you, clear of you however wide it is.
+                    return player.Feet + FlatDir(player.Forward) * (0.9f + halfWidth);
             }
+        }
+
+        static readonly RaycastHit[] hitsBelow = new RaycastHit[16];
+
+        /// <summary>How far its underside (<paramref name="bottom"/>, a height) is above whatever lies under
+        /// <paramref name="from"/> (not itself); infinite with nothing within 4 m.</summary>
+        float GapBelow(Vector3 from, float bottom)
+        {
+            int n = Physics.RaycastNonAlloc(from, Vector3.down, hitsBelow, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float gap = float.PositiveInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                if (hitsBelow[i].rigidbody == body) continue;
+                gap = Mathf.Min(gap, bottom - hitsBelow[i].point.y);
+            }
+            return gap;
         }
 
         /// <summary>How deep the cart's box is, metres.</summary>
