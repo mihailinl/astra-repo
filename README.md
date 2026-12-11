@@ -105,6 +105,11 @@ dotnet run --project tools/MockLink -- [--profile <the game's Astra profile>] [-
   --doorstop-target-assembly "<the game's Astra profile>/BepInEx/core/BepInEx.Preloader.dll"
 ```
 
+## Known issues
+
+- After a level ends, in the truck, she sometimes falls and is put back beside you in her puff of
+  smoke (twice in a live check on 2026-12-12). The cause is not known yet.
+
 ## Rules of the road
 
 - Send raw facts (`climbing = true`), never animation names for movement: her animation set decides
