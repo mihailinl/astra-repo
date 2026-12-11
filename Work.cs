@@ -876,7 +876,9 @@ namespace AstraRepo
                         {
                             float y = Mathf.Max(liftFrom.y + 0.15f, holdAt.y);
                             carry.Target = new Vector3(drawTo.x, y, drawTo.z);
-                            if (carry.Gap < 0.2f) raised = true;
+                            // Out, or as near it as it gets (a 2 kg gold bar stayed 0.31 m short and was given
+                            // up, live check 2026-12-11).
+                            if (carry.Gap < 0.2f || carry.Gap < 0.5f && InPhase > 2f && carry.Speed < 0.3f) raised = true;
                         }
                     }
                     else
