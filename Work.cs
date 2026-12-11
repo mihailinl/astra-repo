@@ -201,7 +201,19 @@ namespace AstraRepo
         readonly List<Vector3> corners = new List<Vector3>();
 
         public bool AtHandle { get; private set; }
-        float started, nextPath, lostSince = -1, noWaySince = -1;
+        float started, nextPath, lostSince = -1, noWaySince = -1, backUntil, headway, blockedSince = -1;
+        /// <summary>Her push when the cart is held back (going at less than 40% of the pace it should for a
+        /// quarter of a second), metres a second squared: about a hand's (the game's own push reaches
+        /// 5 m/s at once).</summary>
+        const float BlockedAccel = 25f;
+        /// <summary>How long a stuck cart backs off before a new way, seconds.</summary>
+        const float BackFor = 0.8f;
+
+        void End(Work.End why, string what)
+        {
+            Plugin.Log?.LogInfo($"cart: {why}: {what}");
+            Ended = why;
+        }
         /// <summary>How long she goes on without a way before she gives up, seconds.</summary>
         const float NoWayFor = 3f;
         Vector3 pathGoal;
@@ -247,7 +259,7 @@ namespace AstraRepo
         {
             if (Cart == null || rb == null)
             {
-                Ended = Work.End.failed;
+                End(Work.End.failed, "the cart is gone");
                 return;
             }
             if (Carts.HeldByPlayer(Cart))
@@ -262,7 +274,7 @@ namespace AstraRepo
             {
                 if (!herWay.HasPath || Flat(herWay.End - spot) > 0.8f)
                 {
-                    if (!Route(her.Position, spot, corners, Reach * 2)) { Ended = Work.End.failed; return; }
+                    if (!Route(her.Position, spot, corners, Reach * 2)) { End(Work.End.failed, $"no way from her to the handle ({Flat(spot - her.Position):0.0} m)"); return; }
                     herWay.Set(corners);
                 }
                 if (herWay.Step(f, WalkPace) || Flat(her.Position - spot) < 0.35f)
@@ -271,7 +283,7 @@ namespace AstraRepo
                     stuckFrom = Cart.transform.position;
                     stuckSince = Time.time;
                 }
-                else if (Time.time - started > 25f) Ended = Work.End.failed;
+                else if (Time.time - started > 25f) End(Work.End.failed, $"did not reach the handle in 25 s ({Flat(spot - her.Position):0.0} m left)");
                 return;
             }
 
@@ -287,7 +299,7 @@ namespace AstraRepo
                     if (toGoal > LostAt)
                     {
                         if (lostSince < 0) lostSince = Time.time;
-                        else if (Time.time - lostSince > LostFor) { Ended = Work.End.too_far; return; }
+                        else if (Time.time - lostSince > LostFor) { End(Work.End.too_far, $"you are {toGoal:0} m from the cart"); return; }
                     }
                     else lostSince = -1;
                     wantMove = toGoal > FollowGap;
@@ -325,7 +337,7 @@ namespace AstraRepo
                     if (noWaySince < 0) noWaySince = Time.time;
                     else if (Time.time - noWaySince > NoWayFor)
                     {
-                        Ended = What == Kind.Follow ? Work.End.too_far : Work.End.failed;
+                        End(What == Kind.Follow ? Work.End.too_far : Work.End.failed, $"no way for the cart for {NoWayFor:0} s");
                         return;
                     }
                     if (!cartWay.HasPath || cartWay.Done) return;
@@ -335,15 +347,23 @@ namespace AstraRepo
             // stuck for GiveUpAfter in all is left where it is.
             if (Flat(at - stuckFrom) > 0.5f)
             {
+                headway += Flat(at - stuckFrom);
                 stuckFrom = at;
                 stuckSince = Time.time;
+                // Three metres of headway since: what held it before is behind it.
+                if (headway > 3f) stuckTotal = 0;
             }
             else if (Time.time - stuckSince > StuckAfter)
             {
                 stuckTotal += Time.time - stuckSince;
                 stuckSince = Time.time;
+                headway = 0;
+                Plugin.Log?.LogInfo($"cart: no headway for {StuckAfter:0} s at {at} ({stuckTotal:0} s in all): backs off, new way");
+                // Caught on a door frame or a corner: back off a little, then a new way.
+                backUntil = Time.time + BackFor;
                 cartWay.Clear();
-                if (stuckTotal > GiveUpAfter) Ended = Work.End.failed;
+                nextPath = backUntil;
+                if (stuckTotal > GiveUpAfter) End(Work.End.failed, $"stuck for {stuckTotal:0} s");
             }
         }
 
@@ -357,7 +377,14 @@ namespace AstraRepo
             var v = rb.GetPointVelocity(rb.worldCenterOfMass);
             var flatV = new Vector3(v.x, 0, v.z);
             Vector3 want = Vector3.zero, dir = Vector3.zero;
-            if (wantMove && cartWay.HasPath)
+            if (Time.time < backUntil)
+            {
+                // Backing off: straight back, toward the handle, slowly; no turn.
+                var back = FlatDir(Carts.Handle(Cart) - at);
+                want = back * 0.8f;
+                rb.AddTorque(Vector3.up * -rb.angularVelocity.y, ForceMode.VelocityChange);
+            }
+            else if (wantMove && cartWay.HasPath)
             {
                 var aim = cartWay.Aim(at, 1.3f);
                 dir = FlatDir(aim - at);
@@ -376,7 +403,14 @@ namespace AstraRepo
                 // Holding still at the handle: no spin.
                 rb.AddTorque(Vector3.up * -rb.angularVelocity.y, ForceMode.VelocityChange);
             }
-            var change = Vector3.ClampMagnitude(want - flatV, CartAccel * dt);
+            // Against a lip (a door threshold, a seam in the floor) a gentle push dies: there it pushes as
+            // hard as your hand does (PhysGrabCart.CartSteer sets the speed outright), never past `want`.
+            float wanted = want.magnitude;
+            bool blocked = wanted > 0.3f && Vector3.Dot(flatV, want / wanted) < wanted * 0.4f;
+            if (!blocked) blockedSince = -1;
+            else if (blockedSince < 0) blockedSince = Time.time;
+            float accel = blocked && Time.time - blockedSince > 0.25f ? BlockedAccel : CartAccel;
+            var change = Vector3.ClampMagnitude(want - flatV, accel * dt);
             rb.AddForce(change, ForceMode.VelocityChange);
         }
 
