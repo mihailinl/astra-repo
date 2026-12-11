@@ -662,6 +662,7 @@ namespace AstraRepo
         Vector3 cartSpot;
         Vector3 liftFrom, outDir, drawTo, outWay;
         string putBackWhy;
+        float raisedFor = -1;
 
         public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
         {
@@ -805,6 +806,7 @@ namespace AstraRepo
                         drawTo = liftFrom + outDir * 0.5f;
                         outWayKnown = false;
                         cartSpotKnown = false;
+                        raisedFor = -1;
                         Go(Phase.Lift);
                     }
                     return;
@@ -889,8 +891,12 @@ namespace AstraRepo
                         }
                         else
                         {
+                            // Near enough to her chest, or as near as it gets (a big soft toy stayed 0.37 m off
+                            // and was given up, live check 2026-12-11): Haul carries it on and waits for it if
+                            // it lags.
                             carry.Target = holdAt;
-                            if (carry.Gap < 0.3f)
+                            if (raisedFor < 0) raisedFor = Time.time;
+                            if (carry.Gap < 0.3f || carry.Gap < 0.8f && Time.time - raisedFor > 1.5f && carry.Speed < 0.3f)
                             {
                                 Go(Phase.Haul);
                                 return;
