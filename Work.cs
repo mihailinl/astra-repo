@@ -910,9 +910,21 @@ namespace AstraRepo
                         if (!Route(her.Position, target, corners, Reach * 8, clear)) { GiveUp($"no way from her to where it goes ({Flat(target - her.Position):0.0} m)"); return; }
                         way.Set(corners);
                     }
-                    carry.Target = holdAt;
-                    // She waits for what she carries when it lags behind (it caught on something).
-                    float pace = carry.Gap > 1.0f ? 0 : carry.Using.MaxSpeed * 0.85f;
+                    // Near the cart, over its rim before she gets there: carried at her chest it reached the
+                    // cart's side before she did, and hit it (live check 2026-12-11: a fossil lost $232).
+                    var hold = holdAt;
+                    bool lifting = false;
+                    if (dest == Dest.Cart && Flat(her.Position - target) < arriveWithin + 1.6f)
+                    {
+                        Carts.Box(cart, out var box, out _, out var boxSize);
+                        float over = box.y + boxSize.y * 0.5f + halfHeight + 0.25f;
+                        if (hold.y < over) hold.y = over;
+                        lifting = body.worldCenterOfMass.y < over - 0.15f;
+                    }
+                    carry.Target = hold;
+                    // She waits for what she carries when it lags behind (it caught on something), and while
+                    // it goes up over the cart's rim.
+                    float pace = carry.Gap > 1.0f || lifting ? 0 : carry.Using.MaxSpeed * 0.85f;
                     if (carry.Gap > 3f && InPhase > 2f) { GiveUp($"it fell behind ({carry.Gap:0.0} m)"); return; }
                     if (way.Step(f, pace) || Flat(her.Position - target) < arriveWithin) Go(Phase.Over);
                     return;
