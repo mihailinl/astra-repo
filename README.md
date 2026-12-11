@@ -21,7 +21,9 @@ A game integration for Astra on the [Astra Unity foundation](https://github.com/
   - `cart`: she pushes the cart by its handle, behind you wherever you go, to you, or into the
     extraction zone, and lets go of it when you say so or take it yourself;
   - `collect`: she carries the loot near you (or near the cart) into the cart, one by one;
-  - `carry`: she carries the valuable you hold or look at into the cart, the extraction zone or to you.
+  - `carry`: she carries the valuable you hold or look at into the cart, the extraction zone or to you;
+  - `help_lift`: she takes the other side of the heavy thing you hold (a valuable or not) with her
+    beam, so it weighs half as much to each of you, and lets go when you do.
 
   She moves things with forces, at a player's pace, gently (slower with what breaks easily): nothing
   is teleported, nothing is made unbreakable, and she lifts only what your own grab could. With
