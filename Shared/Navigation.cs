@@ -193,6 +193,28 @@ namespace Astra.Repo.Shared
             return l;
         }
 
+        /// <summary>The mesh's floor nearest <paramref name="p"/> within <paramref name="radius"/>, on the mesh
+        /// of the agent type that answered last (else of any): for a body that rides on it, as a cart does.</summary>
+        public static bool Floor(Vector3 p, float radius, out Vector3 onMesh)
+        {
+            onMesh = p;
+            if (lastAgent is int last && NavMesh.SamplePosition(p, out var hit, radius, new NavMeshQueryFilter { agentTypeID = last, areaMask = NavMesh.AllAreas }))
+            {
+                onMesh = hit.position;
+                return true;
+            }
+            for (int i = 0; i < NavMesh.GetSettingsCount(); i++)
+            {
+                var filter = new NavMeshQueryFilter { agentTypeID = NavMesh.GetSettingsByIndex(i).agentTypeID, areaMask = NavMesh.AllAreas };
+                if (NavMesh.SamplePosition(p, out hit, radius, filter))
+                {
+                    onMesh = hit.position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>The walkable spot of the mesh nearest <paramref name="p"/> within <paramref name="radius"/>, on
         /// the areas of <paramref name="areaMask"/> (all by default).</summary>
         public static bool Snap(Vector3 p, float radius, out Vector3 onMesh, int areaMask = NavMesh.AllAreas)

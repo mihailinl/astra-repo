@@ -202,6 +202,9 @@ namespace AstraRepo
 
         public bool AtHandle { get; private set; }
         float started, nextPath, lostSince = -1, noWaySince = -1, backUntil, headway, blockedSince = -1;
+        /// <summary>Going up stairs: the height to lift the cart to (NaN on the level), and how high it rides
+        /// above the floor where the floor is level.</summary>
+        float climbTo = float.NaN, ride = float.NaN;
         /// <summary>Her push when the cart is held back (going at less than 40% of the pace it should for a
         /// quarter of a second), metres a second squared: about a hand's (the game's own push reaches
         /// 5 m/s at once).</summary>
@@ -343,6 +346,16 @@ namespace AstraRepo
                     if (!cartWay.HasPath || cartWay.Done) return;
                 }
             }
+            // Stairs: the height the cart should have a little way on, from the floor the path runs on (its
+            // corners lie on the mesh) and how high the cart rides above the floor where it is level.
+            climbTo = float.NaN;
+            if (cartWay.HasPath && NavPath.Floor(at, 1.5f, out var floor))
+            {
+                var ahead = cartWay.Peek(new Vector3(at.x, floor.y, at.z), 0.9f);
+                float rise = ahead.y - floor.y;
+                if (Mathf.Abs(rise) < 0.05f) ride = Mathf.Lerp(float.IsNaN(ride) ? at.y - floor.y : ride, at.y - floor.y, 0.2f);
+                if (rise > 0.1f && !float.IsNaN(ride)) climbTo = ahead.y + ride + 0.05f;
+            }
             // Headway: a cart that has not moved half a metre in StuckAfter gets a new path; one that is
             // stuck for GiveUpAfter in all is left where it is.
             if (Flat(at - stuckFrom) > 0.5f)
@@ -411,6 +424,13 @@ namespace AstraRepo
             else if (blockedSince < 0) blockedSince = Time.time;
             float accel = blocked && Time.time - blockedSince > 0.25f ? BlockedAccel : CartAccel;
             var change = Vector3.ClampMagnitude(want - flatV, accel * dt);
+            if (!float.IsNaN(climbTo) && want != Vector3.zero)
+            {
+                // Up stairs she lifts the front over the steps, as you would by the handle: the cart rises
+                // toward the height of the floor just ahead, never faster than 2.5 m/s.
+                float vy = Mathf.Clamp((climbTo - at.y) * 6f, 0f, 2.5f);
+                change.y = Mathf.Clamp(vy - v.y, -BlockedAccel * dt, BlockedAccel * dt);
+            }
             rb.AddForce(change, ForceMode.VelocityChange);
         }
 
