@@ -509,7 +509,9 @@ namespace AstraRepo
 
         Component item; // its ValuableObject
         Rigidbody body;
-        float halfHeight;
+        float halfHeight, halfWidth;
+        /// <summary>Its value a frame ago: a drop is logged with where it happened.</summary>
+        int lastValue;
         float valueAtStart;
         Phase phase;
         float phaseAt, itemAt;
@@ -554,6 +556,9 @@ namespace AstraRepo
             body = v != null ? Valuables.Body(v) : null;
             halfHeight = v != null ? Mathf.Max(0.1f, Valuables.BoundsOf(v).extents.y) : 0.2f;
             valueAtStart = v != null ? Valuables.Value(v) : 0;
+            lastValue = Mathf.RoundToInt(valueAtStart);
+            var ext = v != null ? Valuables.BoundsOf(v).extents : Vector3.one * 0.2f;
+            halfWidth = Mathf.Max(ext.x, ext.z);
             way.Clear();
             wayToItem = false;
             phase = v != null && Valuables.Grabbed(v) ? Phase.WaitRelease : Phase.ToItem;
@@ -617,6 +622,10 @@ namespace AstraRepo
             }
             var her = f.Her;
             var at = Valuables.Centre(item);
+            int value = Valuables.Value(item);
+            if (value < lastValue)
+                Plugin.Log?.LogWarning($"carry: {item.name} lost ${lastValue - value} while {phase} at {at}, moving {carry.Speed:0.0} m/s, her at {her.Position}");
+            lastValue = value;
             switch (phase)
             {
                 case Phase.WaitRelease:
@@ -703,7 +712,9 @@ namespace AstraRepo
                     var target = Destination(player, out float arriveWithin);
                     if (!way.HasPath)
                     {
-                        if (!Route(her.Position, target, corners, Reach * 8)) { ItemFailed($"no way from her to where it goes ({Flat(target - her.Position):0.0} m)"); return; }
+                        // Her way keeps what she holds off the walls: it is in front of her, as wide as it is.
+                        float clear = Mathf.Clamp(halfWidth + 0.3f, 0.45f, 1f);
+                        if (!Route(her.Position, target, corners, Reach * 8, clear)) { ItemFailed($"no way from her to where it goes ({Flat(target - her.Position):0.0} m)"); return; }
                         way.Set(corners);
                     }
                     carry.Target = holdAt;

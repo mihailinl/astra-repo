@@ -23,6 +23,9 @@ namespace AstraRepo
         readonly Walker way = new Walker();
         readonly System.Collections.Generic.List<Vector3> corners = new System.Collections.Generic.List<Vector3>();
         float nextWay;
+        /// <summary>Farther than this from you she walks the level's paths to you, metres.</summary>
+        const float CatchUpAt = 5f;
+        bool catchingUp;
 
         public RepoBrain(Orders orders, Work work, float heightShare)
         {
@@ -73,6 +76,15 @@ namespace AstraRepo
             if (orders.Current == Orders.Mode.Come)
             {
                 if (orders.ComeExpired || WalkUp(f, player)) orders.Arrived();
+                return;
+            }
+            // Far from you (after a job, left by a cart): along the level's paths, as for "come". The
+            // stock follower goes straight at you and stops at whatever stands between (live check
+            // 2026-12-11: she stayed by the cart after "stop", then walked into a chair).
+            float apart = new Vector3(her.Position.x - player.Feet.x, 0, her.Position.z - player.Feet.z).magnitude;
+            if (catchingUp || apart > CatchUpAt)
+            {
+                catchingUp = !WalkUp(f, player);
                 return;
             }
             f.Default.Step(f);
