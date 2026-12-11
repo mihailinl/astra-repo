@@ -1037,15 +1037,18 @@ namespace AstraRepo
 
         /// <summary>
         /// Where in the cart it goes: of a grid over the cart's floor (3 across, 4 along, kept its own
-        /// half-width from the sides), the spot where it would come to rest lowest, the middle first among
-        /// equals. Set down at the middle every time, things went on top of one another (live check
+        /// half-width and 12 cm from the sides), the spot where it would come to rest lowest, nearer the
+        /// middle first (8 cm of height for a metre off it). Set down at the middle every time, things went on top of one another (live check
         /// 2026-12-11: a cocktail glass set on another thing tipped over and lost value).
         /// </summary>
         void ChooseCartSpot()
         {
             Carts.Box(cart, out var centre, out var rotation, out var size);
             var b = Valuables.BoundsOf(item);
-            float half = Mathf.Max(b.extents.x, b.extents.z) * 0.8f + 0.03f;
+            // Kept well off the sides: its whole half-width and a hand more (at 0.8 of it, plus 3 cm, things
+            // were set down at the very edge, "a little more and they would have fallen outside", live
+            // check 2026-12-11).
+            float half = Mathf.Max(b.extents.x, b.extents.z) + 0.12f;
             float spanX = Mathf.Max(0f, size.x * 0.5f - half), spanZ = Mathf.Max(0f, size.z * 0.5f - half);
             float fh = Mathf.Min(half, Mathf.Min(size.x, size.z) * 0.5f);
             var extents = new Vector3(fh, 0.05f, fh);
@@ -1068,7 +1071,7 @@ namespace AstraRepo
                             if (hitsBelow[i].rigidbody != body && hitsBelow[i].distance > 0f) d = Mathf.Min(d, hitsBelow[i].distance);
                         if (!float.IsInfinity(d)) land = top.y - d; // nothing under it: no floor seen there, not a place
                     }
-                    float score = land + 0.02f * new Vector2(lx, lz).magnitude;
+                    float score = land + 0.08f * new Vector2(lx, lz).magnitude;
                     if (score < best)
                     {
                         best = score;
