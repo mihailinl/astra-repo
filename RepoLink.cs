@@ -460,6 +460,12 @@ namespace AstraRepo
             link.Alone(alone);
             // The game's own reasons to end her work (link-v1.md §5): another player, death, leaving.
             if (work.Active && (!alone || dead)) StopWork(!RepoWorld.InLevel ? "left the level" : dead ? "you died" : "not alone");
+            if (RepoWorld.Loading)
+            {
+                // Between scenes: the run goes on, and nothing has happened yet.
+                link.Quiet(true);
+                return;
+            }
 
             if (!run)
             {

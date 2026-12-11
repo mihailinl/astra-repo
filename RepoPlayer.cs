@@ -63,7 +63,8 @@ namespace AstraRepo
             }
         }
 
-        /// <summary>Your player is in the game but dead (a head waiting to be revived) or disabled.</summary>
+        /// <summary>Your player is in the game but dead (a head waiting to be revived). Only the game's own
+        /// death flag: it also DISABLES an avatar that is not dead (between scenes), and that is no death.</summary>
         public static bool Dead
         {
             get
@@ -71,7 +72,7 @@ namespace AstraRepo
                 var pc = Controller;
                 if (pc == null) return false;
                 var avatar = PlayerAvatarScript.Get(pc);
-                return avatar != null && (DeadSet.Get(avatar) || IsDisabled.Get(avatar));
+                return avatar != null && DeadSet.Get(avatar);
             }
         }
 

@@ -56,6 +56,9 @@ namespace AstraRepo
         /// menu, the lobby menu, a loading screen, the tutorial).</summary>
         public static string Where => InLevel ? "level" : InShop ? "shop" : InTruck ? "truck" : "menu";
 
+        /// <summary>A level, the shop or the truck is being built: neither in it yet nor out of the run.</summary>
+        public static bool Loading => (RunIsLevelF.Call() || RunIsShopF.Call() || RunIsLobbyF.Call()) && !LevelGenDoneF.Call();
+
         /// <summary>How many players are in this game (1 in single player).</summary>
         public static int Players => PlayerList.Get(GameDirectorT.Static<object>("instance")) is IList l ? l.Count : 0;
 
