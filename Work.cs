@@ -131,7 +131,7 @@ namespace AstraRepo
         static float nextExplain;
         static int sightMask = -1;
         /// <summary>The level's static geometry, which hides the goal from the end of a part of a way.</summary>
-        static int SightMask => sightMask >= 0 ? sightMask : sightMask = LayerMask.GetMask("Default");
+        protected static int SightMask => sightMask >= 0 ? sightMask : sightMask = LayerMask.GetMask("Default");
 
         protected static bool Route(Vector3 from, Vector3 to, List<Vector3> corners, float maxLength, float clearance = 0f)
         {
@@ -514,6 +514,8 @@ namespace AstraRepo
         readonly Walker way = new Walker();
         readonly List<Vector3> corners = new List<Vector3>();
         Vector3 holdAt, hand;
+        /// <summary>Lifting: it is up at her chest's height, now on to her.</summary>
+        bool raised;
 
         public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
         {
@@ -636,6 +638,7 @@ namespace AstraRepo
                     if (way.Step(f, WalkPace) || Flat(her.Position - at) < 1.1f)
                     {
                         carry.Take(body, Gentle(item));
+                        raised = false;
                         Go(Phase.Lift);
                     }
                     return;
@@ -658,11 +661,25 @@ namespace AstraRepo
             switch (phase)
             {
                 case Phase.Lift:
+                {
                     f.Hold(at);
-                    carry.Target = holdAt;
-                    if (carry.Gap < 0.3f) Go(Phase.Haul);
-                    else if (InPhase > 4f) ItemFailed($"it did not lift (gap {carry.Gap:0.00} m)");
+                    // Out first, then up, then to her: pulled straight at her chest, a thing under a table
+                    // top or on a shelf catches on its edge.
+                    var com = body.worldCenterOfMass;
+                    float rise = holdAt.y - com.y;
+                    bool under = !raised && rise > 0.15f
+                        && Physics.Raycast(com, Vector3.up, rise + 0.2f, SightMask, QueryTriggerInteraction.Ignore);
+                    if (under) carry.Target = com + FlatDir(her.Position - com) * 0.5f;
+                    else if (!raised && rise > 0.2f) carry.Target = new Vector3(com.x, holdAt.y, com.z);
+                    else
+                    {
+                        raised = true;
+                        carry.Target = holdAt;
+                    }
+                    if (raised && carry.Gap < 0.3f) Go(Phase.Haul);
+                    else if (InPhase > 6f) ItemFailed($"it did not lift (gap {carry.Gap:0.00} m{(under ? ", something over it" : raised ? "" : ", not up yet")})");
                     return;
+                }
                 case Phase.Haul:
                 {
                     var target = Destination(player, out float arriveWithin);
