@@ -830,6 +830,14 @@ namespace AstraRepo
                         // Only what she can reach and see: where her way ended behind a wall, she pulled
                         // things through it (live check 2026-12-11).
                         float off = Flat(her.Position - at);
+                        // Only from the floor it lies on or one she reaches up from (2.5 m): once she stood 8 m
+                        // over a thing and pulled it up to her (live check 2026-12-11).
+                        float up = at.y - her.Position.y;
+                        if (up > ReachUp + 0.3f || up < -1.5f)
+                        {
+                            ItemFailed($"she cannot get to it: it is {Mathf.Abs(up):0.0} m {(up > 0 ? "over" : "under")} her");
+                            return;
+                        }
                         if (off > 2f)
                         {
                             ItemFailed($"she cannot get to it: {off:0.0} m off where her way ends");

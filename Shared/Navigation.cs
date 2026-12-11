@@ -367,10 +367,16 @@ namespace Astra.Repo.Shared
 
         /// <summary>Put her at <paramref name="p"/> (on the ground under it), turned toward
         /// <paramref name="dir"/>.</summary>
+        /// <summary>The highest step up she takes in one frame, metres.</summary>
+        public const float MaxStepUp = 0.5f;
+
         public static void Place(FrameContext f, Vector3 p, Vector3 dir, float turnRate = 6f)
         {
             var her = f.Her;
-            if (f.GroundBelow(p + Vector3.up * 1.2f, 2.5f, out var hit)) p = hit.point;
+            // A step up at most (stairs, a threshold), and down as far as it falls. From 1.2 m over her feet,
+            // every frame, she climbed a shelving unit board by board to its top, 8 m up (live check
+            // 2026-12-11, R.E.P.O.).
+            if (f.GroundBelow(p + Vector3.up * MaxStepUp, MaxStepUp + 2f, out var hit)) p = hit.point;
             her.Position = p;
             her.Airborne = false;
             dir.y = 0;
