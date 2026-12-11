@@ -761,7 +761,7 @@ namespace AstraRepo
             var at = Valuables.Centre(item);
             int value = Valuables.Value(item);
             if (value < lastValue)
-                Plugin.Log?.LogWarning($"carry: {item.name} lost ${lastValue - value} while {phase} at {at}, moving {carry.Speed:0.0} m/s, her at {her.Position}");
+                Plugin.Log?.LogWarning($"carry: {item.name} lost ${lastValue - value} while {phase} at {at}, moving {carry.Speed:0.0} m/s, her at {her.Position}, facing {her.Facing}; touching {Touching()}");
             lastValue = value;
             switch (phase)
             {
@@ -1101,6 +1101,20 @@ namespace AstraRepo
 
         /// <summary>This item could not be brought: collecting goes on with another (up to
         /// <see cref="FailuresInARow"/>), one item ends failed.</summary>
+        readonly Collider[] touching = new Collider[12];
+
+        /// <summary>What lies within 5 cm of what she carries (not itself): what it hit, when it loses value.</summary>
+        string Touching()
+        {
+            if (item == null) return "-";
+            var b = Valuables.BoundsOf(item);
+            int n = Physics.OverlapBoxNonAlloc(b.center, b.extents + Vector3.one * 0.05f, touching, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var names = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < n; i++)
+                if (touching[i].attachedRigidbody != body) names.Add(touching[i].name);
+            return names.Count == 0 ? "nothing" : string.Join(", ", names);
+        }
+
         /// <summary>Gives up on what she holds: set down first when it is up in the air (<see cref="Phase.PutBack"/>).</summary>
         void GiveUp(string why)
         {
