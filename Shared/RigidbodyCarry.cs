@@ -26,8 +26,12 @@ namespace Astra.Repo.Shared
             public float Reach;
             /// <summary>How quickly its spin dies away (per second).</summary>
             public float SpinDamping;
+            /// <summary>How firmly a long thing is turned to lie level, its long axis flat (per second
+            /// squared, per radian off); 0: it hangs as it hangs. A long thing set down on one end tips over
+            /// and falls the rest of the way (live check 2026-12-11: a guitar).</summary>
+            public float Level;
 
-            public static Settings Gentle => new Settings { MaxSpeed = 1.6f, MaxAccel = 2.5f, Reach = 2.5f, SpinDamping = 4f };
+            public static Settings Gentle => new Settings { MaxSpeed = 1.6f, MaxAccel = 2.5f, Reach = 2.5f, SpinDamping = 4f, Level = 10f };
         }
 
         public Rigidbody Body { get; private set; }
@@ -55,6 +59,18 @@ namespace Astra.Repo.Shared
         /// <summary>How fast it moves now, metres a second.</summary>
         public float Speed => Body != null ? Body.GetPointVelocity(Body.worldCenterOfMass).magnitude : 0;
 
+        /// <summary>A thing's long axis in the world, from its inertia (the axis it is easiest to spin about):
+        /// false for one about as long as it is wide, which lies any way.</summary>
+        static bool LongAxis(Rigidbody rb, out Vector3 axis)
+        {
+            var t = rb.inertiaTensor;
+            int i = t.x <= t.y && t.x <= t.z ? 0 : t.y <= t.z ? 1 : 2;
+            float least = t[i], next = Mathf.Min(t[(i + 1) % 3], t[(i + 2) % 3]);
+            var local = i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward;
+            axis = rb.rotation * rb.inertiaTensorRotation * local;
+            return least < next * 0.6f;
+        }
+
         /// <summary>One physics step: false when there is nothing to carry (let go, destroyed, frozen by the
         /// game).</summary>
         public bool Step(float dt)
@@ -71,7 +87,15 @@ namespace Astra.Repo.Shared
             var accel = Vector3.ClampMagnitude((want - velocity) / Mathf.Max(dt, 0.001f), s.MaxAccel);
             if (rb.useGravity) accel -= Physics.gravity;
             rb.AddForce(accel, ForceMode.Acceleration);
-            rb.AddTorque(-rb.angularVelocity * s.SpinDamping, ForceMode.Acceleration);
+            var turn = -rb.angularVelocity * s.SpinDamping;
+            if (s.Level > 0f && LongAxis(rb, out var axis))
+            {
+                // Its long axis toward the level: about the axis that brings it there, by how far it is off.
+                var flat = new Vector3(axis.x, 0, axis.z);
+                if (flat.sqrMagnitude < 1e-4f) flat = Vector3.Cross(axis, Vector3.right);
+                turn += Vector3.Cross(axis, flat.normalized) * s.Level;
+            }
+            rb.AddTorque(Vector3.ClampMagnitude(turn, 20f), ForceMode.Acceleration);
             rb.WakeUp();
             return true;
         }
