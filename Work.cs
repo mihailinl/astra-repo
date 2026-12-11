@@ -657,7 +657,9 @@ namespace AstraRepo
         readonly List<Vector3> corners = new List<Vector3>();
         Vector3 holdAt, hand;
         /// <summary>Lifting: it is up at her chest's height, now on to her.</summary>
-        bool raised, outOver, outWayKnown;
+        bool raised, outOver, outWayKnown, cartSpotKnown;
+        /// <summary>Where in the cart it goes, in the cart box's own frame (it moves with the cart).</summary>
+        Vector3 cartSpot;
         Vector3 liftFrom, outDir, drawTo, outWay;
         string putBackWhy;
 
@@ -802,6 +804,7 @@ namespace AstraRepo
                         outDir = FlatDir(her.Position - liftFrom);
                         drawTo = liftFrom + outDir * 0.5f;
                         outWayKnown = false;
+                        cartSpotKnown = false;
                         Go(Phase.Lift);
                     }
                     return;
@@ -926,7 +929,11 @@ namespace AstraRepo
                     // it goes up over the cart's rim.
                     float pace = carry.Gap > 1.0f || lifting ? 0 : carry.Using.MaxSpeed * 0.85f;
                     if (carry.Gap > 3f && InPhase > 2f) { GiveUp($"it fell behind ({carry.Gap:0.0} m)"); return; }
-                    if (way.Step(f, pace) || Flat(her.Position - target) < arriveWithin) Go(Phase.Over);
+                    if (way.Step(f, pace) || Flat(her.Position - target) < arriveWithin)
+                    {
+                        if (dest == Dest.Cart) ChooseCartSpot();
+                        Go(Phase.Over);
+                    }
                     return;
                 }
                 case Phase.Over:
@@ -1013,8 +1020,10 @@ namespace AstraRepo
             switch (dest)
             {
                 case Dest.Cart:
-                    Carts.Box(cart, out var centre, out _, out var size);
-                    return centre - Vector3.up * (size.y * 0.5f);
+                {
+                    Carts.Box(cart, out var centre, out var rotation, out var size);
+                    return cartSpotKnown ? centre + rotation * cartSpot : centre - Vector3.up * (size.y * 0.5f);
+                }
                 case Dest.Extraction:
                     return RepoWorld.ZoneFloor(point);
                 default:
@@ -1024,6 +1033,51 @@ namespace AstraRepo
         }
 
         static readonly RaycastHit[] hitsBelow = new RaycastHit[16];
+        static readonly Collider[] inTheWay = new Collider[16];
+
+        /// <summary>
+        /// Where in the cart it goes: of a grid over the cart's floor (3 across, 4 along, kept its own
+        /// half-width from the sides), the spot where it would come to rest lowest, the middle first among
+        /// equals. Set down at the middle every time, things went on top of one another (live check
+        /// 2026-12-11: a cocktail glass set on another thing tipped over and lost value).
+        /// </summary>
+        void ChooseCartSpot()
+        {
+            Carts.Box(cart, out var centre, out var rotation, out var size);
+            var b = Valuables.BoundsOf(item);
+            float half = Mathf.Max(b.extents.x, b.extents.z) * 0.8f + 0.03f;
+            float spanX = Mathf.Max(0f, size.x * 0.5f - half), spanZ = Mathf.Max(0f, size.z * 0.5f - half);
+            float fh = Mathf.Min(half, Mathf.Min(size.x, size.z) * 0.5f);
+            var extents = new Vector3(fh, 0.05f, fh);
+            float best = float.MaxValue;
+            cartSpot = new Vector3(0, -size.y * 0.5f, 0);
+            for (int ix = 0; ix < 3; ix++)
+                for (int iz = 0; iz < 4; iz++)
+                {
+                    float lx = spanX * (ix - 1), lz = spanZ * (iz / 1.5f - 1f);
+                    var top = centre + rotation * new Vector3(lx, size.y * 0.5f + 0.3f, lz);
+                    float land = top.y;
+                    bool blocked = false;
+                    int k = Physics.OverlapBoxNonAlloc(top, extents, inTheWay, rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < k; i++) if (inTheWay[i].attachedRigidbody != body) blocked = true;
+                    if (!blocked)
+                    {
+                        int n = Physics.BoxCastNonAlloc(top, extents, Vector3.down, hitsBelow, rotation, size.y + 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                        float d = float.PositiveInfinity;
+                        for (int i = 0; i < n; i++)
+                            if (hitsBelow[i].rigidbody != body && hitsBelow[i].distance > 0f) d = Mathf.Min(d, hitsBelow[i].distance);
+                        if (!float.IsInfinity(d)) land = top.y - d; // nothing under it: no floor seen there, not a place
+                    }
+                    float score = land + 0.02f * new Vector2(lx, lz).magnitude;
+                    if (score < best)
+                    {
+                        best = score;
+                        cartSpot = new Vector3(lx, -size.y * 0.5f, lz);
+                    }
+                }
+            cartSpotKnown = true;
+            Plugin.Log?.LogInfo($"carry: {item.name} goes to ({cartSpot.x:0.00}, {cartSpot.z:0.00}) in the cart, landing {best:0.00}");
+        }
 
         /// <summary>How far its underside (<paramref name="bottom"/>, a height) is above whatever lies under
         /// <paramref name="from"/> (not itself); infinite with nothing within 4 m.</summary>
