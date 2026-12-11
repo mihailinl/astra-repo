@@ -1043,7 +1043,7 @@ namespace AstraRepo
 
         /// <summary>
         /// Where in the cart it goes: of a grid over the cart's floor (3 across, 4 along, kept its own
-        /// half-width and 12 cm from the sides), the spot where it would come to rest lowest, nearer the
+        /// half-width and 6 cm from the sides), the spot where it would come to rest lowest, nearer the
         /// middle first (8 cm of height for a metre off it). Set down at the middle every time, things went on top of one another (live check
         /// 2026-12-11: a cocktail glass set on another thing tipped over and lost value).
         /// </summary>
@@ -1054,12 +1054,18 @@ namespace AstraRepo
             // Kept well off the sides: its whole half-width and a hand more (at 0.8 of it, plus 3 cm, things
             // were set down at the very edge, "a little more and they would have fallen outside", live
             // check 2026-12-11).
-            float half = Mathf.Max(b.extents.x, b.extents.z) + 0.12f;
+            float half = Mathf.Max(b.extents.x, b.extents.z) + 0.06f;
             float spanX = Mathf.Max(0f, size.x * 0.5f - half), spanZ = Mathf.Max(0f, size.z * 0.5f - half);
             float fh = Mathf.Min(half, Mathf.Min(size.x, size.z) * 0.5f);
             var extents = new Vector3(fh, 0.05f, fh);
             float best = float.MaxValue;
             cartSpot = new Vector3(0, -size.y * 0.5f, 0);
+            // The cart's own parts over its floor (its handle at one end) are not things in it: those spots
+            // looked full, and everything went to the other end on top of one another (live check
+            // 2026-12-11). Of the cart, only its floor counts.
+            var cartBody = Carts.Body(cart);
+            float floorY = centre.y - size.y * 0.5f + 0.1f;
+            int full = 0;
             for (int ix = 0; ix < 3; ix++)
                 for (int iz = 0; iz < 4; iz++)
                 {
@@ -1068,13 +1074,20 @@ namespace AstraRepo
                     float land = top.y;
                     bool blocked = false;
                     int k = Physics.OverlapBoxNonAlloc(top, extents, inTheWay, rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                    for (int i = 0; i < k; i++) if (inTheWay[i].attachedRigidbody != body) blocked = true;
+                    for (int i = 0; i < k; i++)
+                        if (inTheWay[i].attachedRigidbody != body && (cartBody == null || inTheWay[i].attachedRigidbody != cartBody)) blocked = true;
+                    if (blocked) full++;
                     if (!blocked)
                     {
                         int n = Physics.BoxCastNonAlloc(top, extents, Vector3.down, hitsBelow, rotation, size.y + 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                         float d = float.PositiveInfinity;
                         for (int i = 0; i < n; i++)
-                            if (hitsBelow[i].rigidbody != body && hitsBelow[i].distance > 0f) d = Mathf.Min(d, hitsBelow[i].distance);
+                        {
+                            var h = hitsBelow[i];
+                            if (h.rigidbody == body || h.distance <= 0f) continue;
+                            if (cartBody != null && h.rigidbody == cartBody && h.point.y > floorY) continue;
+                            d = Mathf.Min(d, h.distance);
+                        }
                         if (!float.IsInfinity(d)) land = top.y - d; // nothing under it: no floor seen there, not a place
                     }
                     float score = land + 0.08f * new Vector2(lx, lz).magnitude;
@@ -1085,7 +1098,8 @@ namespace AstraRepo
                     }
                 }
             cartSpotKnown = true;
-            Plugin.Log?.LogInfo($"carry: {item.name} goes to ({cartSpot.x:0.00}, {cartSpot.z:0.00}) in the cart, landing {best:0.00}");
+            Plugin.Log?.LogInfo($"carry: {item.name} goes to ({cartSpot.x:0.00}, {cartSpot.z:0.00}) in the cart, landing {best:0.00} "
+                + $"(floor {floorY - 0.1f:0.00}; box {size.x:0.00}x{size.z:0.00}, its reach {spanX:0.00}x{spanZ:0.00}; {full} of 12 spots full)");
         }
 
         /// <summary>How far its underside (<paramref name="bottom"/>, a height) is above whatever lies under
