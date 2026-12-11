@@ -146,9 +146,13 @@ namespace AstraRepo
         {
             if (Vector3.Distance(feet, standFeet) < 0.3f && Time.time - standAt < 1f) return stand;
             string how;
-            if (NavPath.Floor(feet, 0.6f, out var under) && Mathf.Abs(under.y - feet.y) < 0.4f) { stand = feet; how = null; }
+            // On the floor: the mesh keeps off the walls by its agent's radius, so by a wall or in a corner the
+            // nearest of it is up to 0.9 m off (he stood on the floor and was "off it", live check
+            // 2026-12-11); and only the mesh he sees (the next room's lies a wall's width further).
+            if (NavPath.Floor(feet, 0.9f, out var under) && Mathf.Abs(under.y - feet.y) < 0.4f
+                && (Flat(under - feet) < 0.3f || Sees(feet + Vector3.up * 1.2f, under, out _))) { stand = feet; how = null; }
             else if (FloorSeenFrom(feet, feet + Vector3.up * 1.2f, 5f, out var seen)) { stand = seen; how = "the nearest floor he sees"; }
-            else if (NavPath.Floor(feet, 5f, out var near)) { stand = near; how = "the nearest floor (none he sees)"; }
+            else if (NavPath.Floor(feet, 5f, out var near)) { stand = near; how = $"the nearest floor (none he sees: {lastBlock})"; }
             else { stand = feet; how = null; } // no floor near: the truck, the lobby, a level still loading
             if (how != null && !(Vector3.Distance(stand, standLogged) < 0.5f))
             {
@@ -162,6 +166,19 @@ namespace AstraRepo
 
         /// <summary>The nearest floor of the level's mesh to <paramref name="p"/>, within <paramref name="radius"/>,
         /// that one sees from <paramref name="eye"/> (nothing of the level between).</summary>
+        static string lastBlock;
+
+        /// <summary>Whether one at <paramref name="eye"/> sees one standing on <paramref name="floor"/>: the
+        /// chest or the head (to a point half a metre up, desks and crates hid every floor around him).</summary>
+        static bool Sees(Vector3 eye, Vector3 floor, out string block)
+        {
+            block = null;
+            if (!Physics.Linecast(eye, floor + Vector3.up * 1.0f, out var hit, SightMask, QueryTriggerInteraction.Ignore)) return true;
+            if (!Physics.Linecast(eye, floor + Vector3.up * 1.6f, SightMask, QueryTriggerInteraction.Ignore)) return true;
+            block = $"{hit.collider.name} at {hit.distance:0.0} m";
+            return false;
+        }
+
         public static bool FloorSeenFrom(Vector3 p, Vector3 eye, float radius, out Vector3 floor)
         {
             floor = p;
@@ -177,8 +194,7 @@ namespace AstraRepo
                     // Seen: the chest or the head of one standing there (to a point half a metre up, the
                     // desks and the crates of a room hid every floor around him on a table, live check
                     // 2026-12-11).
-                    if (Physics.Linecast(eye, m + Vector3.up * 1.0f, SightMask, QueryTriggerInteraction.Ignore)
-                        && Physics.Linecast(eye, m + Vector3.up * 1.6f, SightMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (!Sees(eye, m, out var block)) { lastBlock = block; continue; }
                     best = d;
                     floor = m;
                 }
