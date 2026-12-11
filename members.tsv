@@ -88,3 +88,5 @@ PhysGrabCart                isSmallCart                         instance  Boolea
 PhysGrabCart                physGrabObject                      instance  PhysGrabObject
 PhysGrabCart                cartActive                          instance  Boolean
 PhysGrabCart                AutoTurnOff                         method0   Void
+PhysGrabHinge               dead                                instance  Boolean
+PhysGrabHinge               broken                              instance  Boolean

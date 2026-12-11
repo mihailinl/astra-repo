@@ -40,9 +40,12 @@ namespace AstraRepo
         public void Step(FrameContext f)
         {
             orders.Check(RepoPlayer.Local);
+            var was = f.Her.Position;
             Decide(f);
             f.Params.Set("pushing_cart", work.PushingCart).Set("carrying", work.Carrying);
             var her = f.Her;
+            if (her.Placed && f.Player is PlayerInfo walker && RepoWorld.InLevel && RepoWorld.Alone)
+                Doors.Push(was, her.Position - was, f.DeltaTime, walker.Height * heightShare);
             orders.HerPlaced = her.Placed;
             orders.HerPosition = her.Position;
             if (f.Player is PlayerInfo p && p.Height > 0) orders.HerHeight = p.Height * heightShare;
