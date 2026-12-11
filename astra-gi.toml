@@ -8,6 +8,10 @@ authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-repo"
 
+# The mod loader's proxy this places in the game's folder (the [[files]] row for winhttp.dll below).
+[integration.loader]
+proxies = ["winhttp.dll"]
+
 # What this integration asks of Astra: the [[config_writes]] row below hands it the avatar bridge's
 # ${bridge_token}, which only the "presentation" capability allows (the Workshop catalogue refuses a
 # manifest that passes the token on without declaring it). Nested under [integration], so a launcher
