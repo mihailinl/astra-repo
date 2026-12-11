@@ -500,8 +500,8 @@ namespace AstraRepo
         readonly Walker way = new Walker();
         readonly List<Vector3> corners = new List<Vector3>();
         float started, letGoSince = -1, nextWay, helpedFor;
-        Vector3 hand;
-        bool reached;
+        Vector3 hand, smoothSpot;
+        bool reached, walking;
 
         public LiftJob(Component valuable)
         {
@@ -553,21 +553,37 @@ namespace AstraRepo
             var right = Vector3.Cross(Vector3.up, away);
             var spot = new Vector3(at.x, player.Feet.y, at.z) + right * 1.3f - away * 0.4f;
             if (NavPath.Floor(spot, 1.5f, out var onFloor)) spot = onFloor;
+            // Smoothed: the spot follows your every step and turn, she should not (live check 2026-12-11:
+            // set anew each frame, she twitched and flickered).
+            smoothSpot = smoothSpot == Vector3.zero ? spot : Vector3.Lerp(smoothSpot, spot, f.DeltaTime * 3f);
             var her = f.Her;
-            if (Flat(her.Position - spot) > 0.6f)
+            float off = Flat(her.Position - smoothSpot);
+            if (off > 2.5f)
             {
+                // Far: along the level's paths, facing the way she goes.
                 if (Time.time >= nextWay || !way.HasPath || way.Done)
                 {
                     nextWay = Time.time + 0.75f;
-                    if (Route(her.Position, spot, corners, 60f)) way.Set(corners);
+                    if (Route(her.Position, smoothSpot, corners, 60f)) way.Set(corners);
                 }
                 if (way.HasPath && !way.Done) way.Step(f, WalkPace);
-                else Walker.Place(f, her.Position, FlatDir(at - her.Position), 8f);
+                walking = true;
             }
             else
             {
                 way.Clear();
-                Walker.Place(f, spot, FlatDir(at - spot), 8f);
+                // Near: she keeps up beside you, walking when it moves away (more than half a metre, and
+                // then until she is within 0.25 m), facing the way she walks; standing, she turns to it.
+                // Facing it while she went sideways, her walk ran at it (live check 2026-12-11).
+                if (off > 0.5f) walking = true;
+                else if (off < 0.25f) walking = false;
+                if (walking)
+                {
+                    var dir = FlatDir(smoothSpot - her.Position);
+                    float step = Mathf.Min(off, Mathf.Clamp(off * 2.5f, 1f, WalkPace) * f.DeltaTime);
+                    Walker.Place(f, her.Position + dir * step, dir, 8f);
+                }
+                else Walker.Place(f, her.Position, FlatDir(at - her.Position), 4f);
             }
             var facing = FlatDir(at - her.Position);
             hand = her.Position + Vector3.up * 1.0f + facing * 0.3f + Vector3.Cross(Vector3.up, facing) * 0.18f;
