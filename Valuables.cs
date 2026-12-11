@@ -36,6 +36,8 @@ namespace AstraRepo
         static readonly Member<bool> Dead = PhysGrabObjectT.Member<bool>("dead");
         static readonly Member<object> PlayerGrabbing = PhysGrabObjectT.Member<object>("playerGrabbing");
         static readonly Member<float> MassOriginal = PhysGrabObjectT.Member<float>("massOriginal");
+        static readonly Member<bool> IsEnemy = PhysGrabObjectT.Member<bool>("isEnemy");
+        static readonly Member<bool> IsPlayer = PhysGrabObjectT.Member<bool>("isPlayer");
         static readonly Member<object> ImpactDetector = PhysGrabObjectT.Member<object>("impactDetector");
 
         static readonly GameType ImpactDetectorT = GameType.Find("PhysGrabObjectImpactDetector");
@@ -130,6 +132,26 @@ namespace AstraRepo
         }
 
         public static bool Broken(Component v) => GrabObject(v) is Component g && Dead.Get(g);
+
+        // Any thing a player grabs (a PhysGrabObject), a valuable or not: a crate of skins, a tool.
+        public static Rigidbody GrabBody(Component g)
+        {
+            var rb = Rb.Get(g);
+            return rb != null ? rb : g.GetComponent<Rigidbody>();
+        }
+
+        public static float GrabMass(Component g)
+        {
+            float m = MassOriginal.Get(g);
+            if (m > 0) return m;
+            var rb = GrabBody(g);
+            return rb != null ? rb.mass : 1f;
+        }
+
+        public static bool GrabDead(Component g) => Dead.Get(g);
+
+        /// <summary>A monster or a player (their bodies can be grabbed too): not a thing she helps lift.</summary>
+        public static bool GrabIsBeing(Component g) => IsEnemy.Get(g) || IsPlayer.Get(g);
 
         public static bool InCart(Component v)
         {

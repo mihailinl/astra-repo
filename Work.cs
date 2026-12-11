@@ -503,12 +503,14 @@ namespace AstraRepo
         Vector3 hand, smoothSpot;
         bool reached, walking;
 
-        public LiftJob(Component valuable)
+        /// <summary>Lifting with you what you hold: <paramref name="grabObject"/> is the game's grab object (a
+        /// valuable's or any other thing's).</summary>
+        public LiftJob(Component grabObject)
         {
-            item = valuable;
-            grabObject = Valuables.GrabObject(valuable);
-            body = Valuables.Body(valuable);
-            mass = Valuables.Mass(valuable);
+            item = grabObject;
+            this.grabObject = grabObject;
+            body = Valuables.GrabBody(grabObject);
+            mass = Valuables.GrabMass(grabObject);
             started = Time.time;
         }
 
@@ -527,7 +529,7 @@ namespace AstraRepo
 
         public override void Step(FrameContext f, PlayerInfo player)
         {
-            if (item == null || body == null || Valuables.Broken(item))
+            if (item == null || body == null || Valuables.GrabDead(grabObject))
             {
                 Ended = Work.End.failed;
                 return;

@@ -80,7 +80,7 @@ much is left).
 - `carry`: carry one valuable, the one the player holds or looks at, gently: into the cart, into the
   extraction point's zone, or to the player. If they hold it, you take it once they let go: tell
   them to let go. "Put this in the cart", "take this to the extraction".
-- `help_lift`: lift together the valuable they hold now, one too heavy for one of you: you go to its
+- `help_lift`: lift together the thing they hold now (a valuable or not: a crate, a tool), one too heavy for one of you: you go to its
   side and take it with your beam, and while you both hold it, it is as light to each of you as half of
   it. They carry it where they want; when they let go, you let go. They must hold it when they ask ("help
   me lift this", "take the other side"); if they only look at it, tell them to grab it first.

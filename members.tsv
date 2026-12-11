@@ -90,3 +90,5 @@ PhysGrabCart                cartActive                          instance  Boolea
 PhysGrabCart                AutoTurnOff                         method0   Void
 PhysGrabHinge               dead                                instance  Boolean
 PhysGrabHinge               broken                              instance  Boolean
+PhysGrabObject              isEnemy                             instance  Boolean
+PhysGrabObject              isPlayer                            instance  Boolean

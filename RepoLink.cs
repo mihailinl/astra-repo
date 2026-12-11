@@ -400,20 +400,23 @@ namespace AstraRepo
         {
             var player = RepoPlayer.Locate();
             if (player == null) return LinkResult.Refuse(LinkRefusal.Busy);
+            // Whatever you hold, a valuable or not (live check 2026-12-11: a crate of skins, with no price,
+            // was refused); not a cart (it has its own tool) and not a monster's or a player's body.
             var thing = RepoPlayer.HeldOrLookedAt(out bool held);
-            var v = thing != null && held ? Valuables.Of(thing) : null;
-            if (v == null) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
-            if (Valuables.Mass(v) > 2f * CarryJob.MaxMassPerStrength * RepoPlayer.GrabStrength) return LinkResult.Refuse(LinkRefusal.ToolTooWeak);
-            float far = Flat(Valuables.Centre(v) - orders.HerPosition);
+            if (thing == null || !held || Valuables.GrabIsBeing(thing)) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+            if (Carts.PhysGrabCartT.ClrType != null && thing.GetComponent(Carts.PhysGrabCartT.ClrType) != null) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+            var v = Valuables.Of(thing);
+            float mass = Valuables.GrabMass(thing);
+            if (mass > 2f * CarryJob.MaxMassPerStrength * RepoPlayer.GrabStrength) return LinkResult.Refuse(LinkRefusal.ToolTooWeak);
+            var body = Valuables.GrabBody(thing);
+            float far = Flat((body != null ? body.worldCenterOfMass : thing.transform.position) - orders.HerPosition);
             if (far > CarryJob.Reach) return LinkResult.Refuse(LinkRefusal.TooFar);
             orders.Follow();
-            work.Start(new LiftJob(v));
-            log.LogInfo($"Astra Link for R.E.P.O.: she lifts it with you (${Valuables.Value(v)}, {Valuables.Size(v)}, {Valuables.Mass(v):0.0} kg)");
-            return LinkResult.Done(new LinkData()
-                .Set("started", true)
-                .Set("value", Valuables.Value(v))
-                .Set("size", Valuables.Size(v))
-                .Set("distance_m", (float)System.Math.Round(far, 1)));
+            work.Start(new LiftJob(thing));
+            log.LogInfo($"Astra Link for R.E.P.O.: she lifts it with you ({thing.name}{(v != null ? $", ${Valuables.Value(v)}" : "")}, {mass:0.0} kg)");
+            var d = new LinkData().Set("started", true);
+            if (v != null) d.Set("value", Valuables.Value(v)).Set("size", Valuables.Size(v));
+            return LinkResult.Done(d.Set("distance_m", (float)System.Math.Round(far, 1)));
         }
 
         LinkResult Carry(string to)
