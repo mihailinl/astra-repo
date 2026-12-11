@@ -205,6 +205,8 @@ namespace AstraRepo
         /// <summary>Going up stairs: the height to lift the cart to (NaN on the level), and how high it rides
         /// above the floor where the floor is level.</summary>
         float climbTo = float.NaN, ride = float.NaN;
+        /// <summary>Following: where you stood when the cart could get no closer; it waits until you move on.</summary>
+        Vector3? waitingFrom;
         /// <summary>Her push when the cart is held back (going at less than 40% of the pace it should for a
         /// quarter of a second), metres a second squared: about a hand's (the game's own push reaches
         /// 5 m/s at once).</summary>
@@ -314,6 +316,12 @@ namespace AstraRepo
                     }
                     else lostSince = -1;
                     wantMove = toGoal > FollowGap;
+                    // Parked by you after it could get no closer: it waits until you move on.
+                    if (waitingFrom is Vector3 w)
+                    {
+                        if (Flat(player.Feet - w) < 2.5f) wantMove = false;
+                        else waitingFrom = null;
+                    }
                     break;
                 case Kind.Come:
                     wantMove = toGoal > ComeGap;
@@ -376,6 +384,17 @@ namespace AstraRepo
             }
             else if (Time.time - stuckSince > StuckAfter)
             {
+                if (What == Kind.Follow && toGoal < 8f)
+                {
+                    // Near you and no closer to get (you went under a table, or where a cart does not
+                    // pass): it waits here until you move on, rather than give up.
+                    Plugin.Log?.LogInfo($"cart: no closer to you than {toGoal:0.0} m: waits until you move");
+                    waitingFrom = player.Feet;
+                    stuckSince = Time.time;
+                    stuckTotal = 0;
+                    cartWay.Clear();
+                    return;
+                }
                 stuckTotal += Time.time - stuckSince;
                 stuckSince = Time.time;
                 headway = 0;
