@@ -840,23 +840,26 @@ namespace AstraRepo
                             ItemFailed($"she cannot get to it: it is {Mathf.Abs(up):0.0} m {(up > 0 ? "over" : "under")} her");
                             return;
                         }
-                        if (off > 2f)
+                        // Her beam's reach from where her way ends (a high shelf: the floor under it, up to 3 m off).
+                        if (off > 3f)
                         {
                             ItemFailed($"she cannot get to it: {off:0.0} m off where her way ends");
                             return;
                         }
                         // A wall is the level's own (no rigidbody: a chair or a box is not one), between it and
-                        // her at every height (under a table it is seen from low, on a shelf from high).
+                        // her at every height (under a table it is seen from low, on a shelf from high), and
+                        // not what it lies on or in (within half a metre of it: a shelf, a table; a bonsai on
+                        // a shelf was given up for "Colliders", live check 2026-12-11).
                         string wallName = null;
                         foreach (float h in WallLooks)
                         {
                             if (!Physics.Linecast(her.Position + Vector3.up * h, at, out var wall, SightMask, QueryTriggerInteraction.Ignore)
-                                || wall.rigidbody != null)
+                                || wall.rigidbody != null || Vector3.Distance(wall.point, at) < 0.5f)
                             {
                                 wallName = null;
                                 break;
                             }
-                            wallName = wall.collider.name;
+                            wallName = $"{wall.collider.name} ({Vector3.Distance(wall.point, at):0.0} m from it)";
                         }
                         if (wallName != null)
                         {
@@ -1145,6 +1148,7 @@ namespace AstraRepo
             float best = float.MaxValue;
             cartSpot = new Vector3(middle.x, -size.y * 0.5f, middle.y);
             int full = 0;
+            var lands = new System.Text.StringBuilder();
             for (int ix = 0; ix < 3; ix++)
                 for (int iz = 0; iz < 4; iz++)
                 {
@@ -1170,6 +1174,8 @@ namespace AstraRepo
                         if (!float.IsInfinity(d)) land = top.y - d; // nothing under it: no floor seen there, not a place
                     }
                     float score = land + 0.08f * (new Vector2(lx, lz) - middle).magnitude;
+                    lands.Append(blocked ? " x" : $" {land:0.00}");
+                    if (iz == 3) lands.Append(" |");
                     if (score < best)
                     {
                         best = score;
@@ -1178,7 +1184,7 @@ namespace AstraRepo
                 }
             cartSpotKnown = true;
             Plugin.Log?.LogInfo($"carry: {item.name} goes to ({cartSpot.x:0.00}, {cartSpot.z:0.00}) in the cart, landing {best:0.00} "
-                + $"(floor {floorY - 0.1f:0.00}; box {size.x:0.00}x{size.z:0.00}, handle at z {handleZ:0.00}; {full} of 12 spots full)");
+                + $"(floor {floorY - 0.1f:0.00}; box {size.x:0.00}x{size.z:0.00}, handle at z {handleZ:0.00}; {full} of 12 spots full; x {xMin:0.00}..{xMax:0.00}, z {zMin:0.00}..{zMax:0.00}; lands{lands})");
         }
 
         static bool OfCart(Collider c, Rigidbody cartBody, Transform cartRoot) =>
