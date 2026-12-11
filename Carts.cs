@@ -83,6 +83,8 @@ namespace AstraRepo
 
         /// <summary>The box loot lies in (the cart's own "In Cart" volume, a BoxCollider): its centre, its
         /// rotation and its size in the world.</summary>
+        static readonly System.Collections.Generic.HashSet<int> logged = new System.Collections.Generic.HashSet<int>();
+
         public static bool Box(Component cart, out Vector3 centre, out Quaternion rotation, out Vector3 size)
         {
             var box = InCartBox.Get(cart);
@@ -94,10 +96,21 @@ namespace AstraRepo
                 size = new Vector3(0.9f, 0.6f, 1.3f);
                 return false;
             }
-            centre = box.TransformPoint(collider.center);
+            // As the game counts loot in it: a box at the transform with its scale for size
+            // (PhysGrabCart's Physics.OverlapBox(inCart.position, inCart.localScale / 2, inCart.rotation)), not
+            // the collider's centre and size: by those, things went onto the handle (live check 2026-12-11).
+            centre = box.position;
             rotation = box.rotation;
-            size = Vector3.Scale(collider.size, box.lossyScale);
-            size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+            var s = box.lossyScale;
+            size = new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+            if (!logged.Contains(cart.GetInstanceID()))
+            {
+                logged.Add(cart.GetInstanceID());
+                var by = box.TransformPoint(collider.center);
+                var bySize = Vector3.Scale(collider.size, s);
+                Plugin.Log?.LogInfo($"cart: its loot box {size.x:0.00}x{size.y:0.00}x{size.z:0.00} at {centre}; the collider's "
+                    + $"{Mathf.Abs(bySize.x):0.00}x{Mathf.Abs(bySize.y):0.00}x{Mathf.Abs(bySize.z):0.00} at {by} ({Vector3.Distance(by, centre):0.00} m off)");
+            }
             return true;
         }
 

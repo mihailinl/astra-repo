@@ -135,6 +135,31 @@ namespace AstraRepo
         protected static int SightMask => sightMask >= 0 ? sightMask : sightMask = LayerMask.GetMask("Default");
         protected static readonly float[] WallLooks = { 0.3f, 1.0f, 1.6f };
 
+        static Vector3 standFeet = new Vector3(float.NaN, 0, 0), stand, standLogged = new Vector3(float.NaN, 0, 0);
+        static float standAt;
+
+        /// <summary>Where to stand by someone at <paramref name="feet"/>: there, when the level's mesh is
+        /// right under them; else (on a table, a bed, crates) the nearest floor within 5 m that they can see,
+        /// else the nearest. The nearest alone was in the next room, through the wall, three times (live
+        /// check 2026-12-11: the cart left there, and she waited there until he got down).</summary>
+        public static Vector3 StandFor(Vector3 feet)
+        {
+            if (Vector3.Distance(feet, standFeet) < 0.3f && Time.time - standAt < 1f) return stand;
+            string how;
+            if (NavPath.Floor(feet, 0.6f, out var under) && Mathf.Abs(under.y - feet.y) < 0.4f) { stand = feet; how = null; }
+            else if (FloorSeenFrom(feet, feet + Vector3.up * 1.2f, 5f, out var seen)) { stand = seen; how = "the nearest floor he sees"; }
+            else if (NavPath.Floor(feet, 5f, out var near)) { stand = near; how = "the nearest floor (none he sees)"; }
+            else { stand = feet; how = "no floor within 5 m"; }
+            if (how != null && !(Vector3.Distance(stand, standLogged) < 0.5f))
+            {
+                standLogged = stand;
+                Plugin.Log?.LogInfo($"stand: he is off the floor at {feet}; {how}: {stand}, {Vector3.Distance(feet, stand):0.0} m");
+            }
+            standFeet = feet;
+            standAt = Time.time;
+            return stand;
+        }
+
         /// <summary>The nearest floor of the level's mesh to <paramref name="p"/>, within <paramref name="radius"/>,
         /// that one sees from <paramref name="eye"/> (nothing of the level between).</summary>
         public static bool FloorSeenFrom(Vector3 p, Vector3 eye, float radius, out Vector3 floor)
@@ -248,6 +273,8 @@ namespace AstraRepo
         const float NoWayFor = 3f;
         Vector3 pathGoal;
         bool wantMove;
+        bool straight = true;
+        float nextStraight;
         Vector3 stuckFrom;
         float stuckSince, stuckTotal;
 
@@ -286,16 +313,7 @@ namespace AstraRepo
         Vector3 Goal(PlayerInfo player)
         {
             if (What == Kind.ToExtraction) return RepoWorld.ZoneFloor(point);
-            // Where you stand is not always floor a cart can reach (under a table, on a ledge, by a wall):
-            // then the nearest that is, within 5 m, and that you can see: the nearest alone was once behind
-            // the wall of his room (live check 2026-12-11: he stood on a bed).
-            var feet = player.Feet;
-            // On the floor only when the mesh is right under the feet: on crates in a corner the mesh within
-            // 2 m was the next room's, and the cart went there again (live check 2026-12-11).
-            if (NavPath.Floor(feet, 0.6f, out var under) && Mathf.Abs(under.y - feet.y) < 0.4f) return feet;
-            if (Job.FloorSeenFrom(feet, feet + Vector3.up * 1.2f, 5f, out var seen)) return seen;
-            if (NavPath.Floor(feet, 5f, out var near)) return near;
-            return feet;
+            return Job.StandFor(player.Feet);
         }
 
         public override void Step(FrameContext f, PlayerInfo player)
@@ -336,6 +354,13 @@ namespace AstraRepo
             var at = Cart.transform.position;
             var goal = Goal(player);
             float toGoal = Flat(goal - at);
+            // Near only with no wall between: the cart was left in the next room, its wall within ComeGap
+            // of him (live check 2026-12-11, twice).
+            if (Time.time >= nextStraight)
+            {
+                nextStraight = Time.time + 0.25f;
+                straight = NavPath.Straight(at, goal, 1.5f);
+            }
             switch (What)
             {
                 case Kind.Follow:
@@ -345,7 +370,7 @@ namespace AstraRepo
                         else if (Time.time - lostSince > LostFor) { End(Work.End.too_far, $"you are {toGoal:0} m from the cart"); return; }
                     }
                     else lostSince = -1;
-                    wantMove = toGoal > FollowGap;
+                    wantMove = toGoal > FollowGap || !straight && toGoal > 1f;
                     // Parked by you after it could get no closer: it waits until you move on.
                     if (waitingFrom is Vector3 w)
                     {
@@ -354,7 +379,7 @@ namespace AstraRepo
                     }
                     break;
                 case Kind.Come:
-                    wantMove = toGoal > ComeGap;
+                    wantMove = toGoal > ComeGap || !straight && toGoal > 1f;
                     if (!wantMove && Speed < 0.3f) { Ended = Work.End.done; return; }
                     break;
                 default:
@@ -1137,12 +1162,16 @@ namespace AstraRepo
             // The cart's "in the cart" box, the one the game counts loot by; at the handle's end a hand more
             // (things went too near that end, live check 2026-12-11; walls cast for were not found).
             float xNeg = size.x * 0.5f, xPos = xNeg, zNeg = size.z * 0.5f, zPos = zNeg;
-            float handleZ = (Quaternion.Inverse(rotation) * (Carts.Handle(cart) - centre)).z;
-            if (handleZ > 0) zPos -= 0.15f; else zNeg -= 0.15f;
+            var handleAt = Quaternion.Inverse(rotation) * (Carts.Handle(cart) - centre);
+            float handleZ = handleAt.z;
+            // The box reaches over the handle (its point lay 0.31 m from the middle of a 1.13 m box, and
+            // things set at the middle lay against the handle's end, live check 2026-12-11): that end's wall
+            // is taken a hand short of the handle point.
+            if (handleZ > 0) zPos = Mathf.Min(zPos - 0.15f, handleZ - 0.35f); else zNeg = Mathf.Min(zNeg - 0.15f, -handleZ - 0.35f);
             float xMin = -xNeg + half, xMax = xPos - half, zMin = -zNeg + half, zMax = zPos - half;
-            if (xMin > xMax) xMin = xMax = (xPos - xNeg) * 0.5f;
-            if (zMin > zMax) zMin = zMax = (zPos - zNeg) * 0.5f;
-            var middle = new Vector2((xPos - xNeg) * 0.5f, (zPos - zNeg) * 0.5f);
+            if (xMin > xMax) xMin = xMax = (xMin + xMax) * 0.5f;
+            if (zMin > zMax) zMin = zMax = (zMin + zMax) * 0.5f;
+            var middle = new Vector2((xMin + xMax) * 0.5f, (zMin + zMax) * 0.5f);
             float fh = Mathf.Min(half, Mathf.Min(xPos + xNeg, zPos + zNeg) * 0.5f);
             var extents = new Vector3(fh, 0.05f, fh);
             float best = float.MaxValue;
@@ -1184,7 +1213,7 @@ namespace AstraRepo
                 }
             cartSpotKnown = true;
             Plugin.Log?.LogInfo($"carry: {item.name} goes to ({cartSpot.x:0.00}, {cartSpot.z:0.00}) in the cart, landing {best:0.00} "
-                + $"(floor {floorY - 0.1f:0.00}; box {size.x:0.00}x{size.z:0.00}, handle at z {handleZ:0.00}; {full} of 12 spots full; x {xMin:0.00}..{xMax:0.00}, z {zMin:0.00}..{zMax:0.00}; lands{lands})");
+                + $"(floor {floorY - 0.1f:0.00}; box {size.x:0.00}x{size.z:0.00}, handle at ({handleAt.x:0.00}, {handleAt.y:0.00}, {handleAt.z:0.00}); {full} of 12 spots full; x {xMin:0.00}..{xMax:0.00}, z {zMin:0.00}..{zMax:0.00}; lands{lands})");
         }
 
         static bool OfCart(Collider c, Rigidbody cartBody, Transform cartRoot) =>

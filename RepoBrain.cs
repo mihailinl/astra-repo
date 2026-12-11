@@ -91,11 +91,14 @@ namespace AstraRepo
             // door's frame and the bumps along the walls until it brought her to you at once (live check
             // 2026-12-11, the new gait: stuck at nearly every door, pressed into the doorway). Back to the
             // follower once she is near and the way is straight again.
-            float apart = new Vector3(her.Position.x - player.Feet.x, 0, her.Position.z - player.Feet.z).magnitude;
+            // Where she stands by you: by your feet, or when you are up on a table or crates, the floor by
+            // you that you see (she once waited in the next room until he got down, live check 2026-12-11).
+            var to = Job.StandFor(player.Feet);
+            float apart = new Vector3(her.Position.x - to.x, 0, her.Position.z - to.z).magnitude;
             if (Time.time >= nextStraight)
             {
                 nextStraight = Time.time + 0.2f;
-                straight = NavPath.Straight(her.Position, player.Feet, 1.5f);
+                straight = NavPath.Straight(her.Position, to, 1.5f);
             }
             if (catchingUp && apart < CatchUpAt - 1f && straight) catchingUp = false;
             if (catchingUp || apart > CatchUpAt || (!straight && apart > ArriveDistance))
@@ -110,7 +113,8 @@ namespace AstraRepo
         bool WalkUp(FrameContext f, PlayerInfo player)
         {
             var her = f.Her;
-            if (new Vector3(her.Position.x - player.Feet.x, 0, her.Position.z - player.Feet.z).magnitude < ArriveDistance)
+            var to = Job.StandFor(player.Feet);
+            if (new Vector3(her.Position.x - to.x, 0, her.Position.z - to.z).magnitude < ArriveDistance)
             {
                 way.Clear();
                 f.Hold(player.Feet);
@@ -121,7 +125,7 @@ namespace AstraRepo
                 nextWay = Time.time + 0.75f;
                 var o = NavPath.Options.Default;
                 o.MaxLength = 120f;
-                if (NavPath.Find(her.Position, player.Feet, corners, o)) way.Set(corners);
+                if (NavPath.Find(her.Position, to, corners, o)) way.Set(corners);
                 else
                 {
                     // No path (off the mesh): the follower brings her.
