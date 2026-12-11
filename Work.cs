@@ -655,7 +655,7 @@ namespace AstraRepo
                 ItemFailed("you grabbed it from her", skipOnly: true);
                 return;
             }
-            float chest = Mathf.Max(0.9f, halfHeight + 0.75f);
+            float chest = Mathf.Max(1.1f, halfHeight + 0.8f);
             holdAt = her.Position + her.Facing.normalized * (0.7f + halfHeight * 0.5f) + Vector3.up * chest;
             // Her right hand, held out a little: where her beam starts.
             var facing = FlatDir(her.Facing);
@@ -665,22 +665,24 @@ namespace AstraRepo
                 case Phase.Lift:
                 {
                     f.Hold(at);
-                    // Out first, then up, then to her: pulled straight at her chest, a thing under a table
-                    // top or on a shelf catches on its edge.
                     var com = body.worldCenterOfMass;
-                    float rise = holdAt.y - com.y;
-                    bool under = !raised && rise > 0.15f
-                        && Physics.Raycast(com, Vector3.up, rise + 0.2f, SightMask, QueryTriggerInteraction.Ignore);
-                    if (under) carry.Target = com + FlatDir(her.Position - com) * 0.5f;
-                    else if (!raised && rise > 0.2f) carry.Target = new Vector3(com.x, holdAt.y, com.z);
-                    else
+                    bool under = false;
+                    if (!raised)
                     {
-                        raised = true;
-                        carry.Target = holdAt;
+                        // Out first: half a metre toward her, a little up to clear a shelf's or a sill's lip
+                        // (only sliding when something is right over it: a table top, a window's head), as
+                        // high as her chest when it lies lower. Pulled straight at her chest, a thing on a
+                        // shelf or under a table catches on the edge (live check 2026-12-11).
+                        under = Physics.Raycast(com, Vector3.up, 0.6f, SightMask, QueryTriggerInteraction.Ignore);
+                        var toHer = FlatDir(her.Position - liftFrom);
+                        float y = under ? liftFrom.y + 0.05f : Mathf.Max(liftFrom.y + 0.15f, holdAt.y);
+                        carry.Target = new Vector3(liftFrom.x, y, liftFrom.z) + toHer * 0.5f;
+                        if (carry.Gap < 0.2f) raised = true;
                     }
+                    else carry.Target = holdAt;
                     if (raised && carry.Gap < 0.3f) Go(Phase.Haul);
                     else if (InPhase > 6f)
-                        ItemFailed($"it did not lift (gap {carry.Gap:0.00} m{(under ? ", something over it" : raised ? "" : ", not up yet")}; "
+                        ItemFailed($"it did not lift (gap {carry.Gap:0.00} m{(raised ? "" : under ? ", drawing it out from under something" : ", drawing it out")}; "
                             + $"moved {Vector3.Distance(com, liftFrom):0.00} m, from {liftFrom} toward {carry.Target}, her at {her.Position}"
                             + $"{(body.isKinematic ? ", kinematic" : "")}{(body.useGravity ? "" : ", no gravity")}, {body.mass:0.0} kg)");
                     return;
