@@ -41,8 +41,8 @@ namespace Astra.Repo.Shared
 
         // Her gait (the SDK's Gait: a person's speed-up, stop and turn), one for her whatever she walks
         // for: walking back to you after a job carries on the step she was in, not from standing. After a
-        // frame no walker stepped her (she stood, was placed at the cart's handle), she sets off from
-        // standing again.
+        // frame no walker stepped her (the stock follower walked her, she stood, was placed at the cart's
+        // handle), she sets off in the stride those frames left her in (Gait.Moving: standing, if she stood).
         static Gait gait;
         static int steppedAt = -10;
 
@@ -58,12 +58,17 @@ namespace Astra.Repo.Shared
 
         /// <summary>A new path. The same walk asked again (its end moved under a metre: a walk up to you or
         /// a step of help asked anew every 0.75 s) keeps its way round a body: the side it goes round by, and
-        /// its line said once; the way is asked again from the new path at once.</summary>
-        public void Set(List<Vector3> corners)
+        /// its line said once; the way is asked again from the new path at once. <paramref name="stopShort"/>:
+        /// the walk ends this far before the path's end, along it (never behind its start), so she slows into
+        /// a stop there rather than into the end and is still walking when she gets that close.</summary>
+        public void Set(List<Vector3> corners, float stopShort = 0)
         {
-            bool same = path.Count > 0 && corners.Count > 0 && Flat(corners[corners.Count - 1] - path[path.Count - 1]) < 1f;
+            bool had = path.Count > 0;
+            var end = had ? path[path.Count - 1] : Vector3.zero;
             path.Clear();
             path.AddRange(corners);
+            CutEnd(path, stopShort);
+            bool same = had && path.Count > 0 && Flat(path[path.Count - 1] - end) < 1f;
             corner = path.Count > 1 ? 1 : path.Count;
             if (!same)
             {
@@ -168,7 +173,7 @@ namespace Astra.Repo.Shared
         {
             var her = f.Her;
             var at = her.Position;
-            Continue(her);
+            Continue(f);
             while (corner < path.Count - 1 && Passed(at, corner)) corner++;
             if (Done)
             {
@@ -255,16 +260,18 @@ namespace Astra.Repo.Shared
         {
             var her = f.Her;
             var at = her.Position;
-            Continue(her);
+            Continue(f);
             var p = at + gait.Walk(at, to, pace, f.DeltaTime, stopThere: true);
             Place(f, p, gait.Speed > 0.05f ? gait.Direction : Vector3.zero, turnRate);
             return Flat(to - p) <= Gait.ArrivedWithin && gait.Speed < 0.2f;
         }
 
-        static void Continue(Her her)
+        static void Continue(FrameContext f)
         {
             int frame = Time.frameCount;
-            if (frame != steppedAt && frame != steppedAt + 1) gait = Gait.Standing(her.Facing);
+            // Frames no walker had: the stride they left her in, not a stand (she stopped dead from the stock
+            // follower's walk and set off again from nothing).
+            if (frame != steppedAt && frame != steppedAt + 1) gait = Gait.Moving(f);
             steppedAt = frame;
         }
 
@@ -302,6 +309,26 @@ namespace Astra.Repo.Shared
             her.Airborne = false;
             dir.y = 0;
             if (dir.sqrMagnitude > 0.0001f) her.Facing = Vector3.RotateTowards(her.Facing, dir.normalized, turnRate * f.DeltaTime, 0f);
+        }
+
+        /// <summary>Takes <paramref name="by"/> metres off the end of <paramref name="corners"/>, along its legs: the
+        /// last corner moved back along its leg, or dropped with the next one moved back. Never past the first
+        /// corner (where the walk starts).</summary>
+        public static void CutEnd(List<Vector3> corners, float by)
+        {
+            while (by > 0 && corners.Count > 1)
+            {
+                var a = corners[corners.Count - 2];
+                var b = corners[corners.Count - 1];
+                float d = Flat(b - a);
+                if (d > by)
+                {
+                    corners[corners.Count - 1] = Vector3.Lerp(b, a, by / d);
+                    return;
+                }
+                by -= d;
+                corners.RemoveAt(corners.Count - 1);
+            }
         }
 
         static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;

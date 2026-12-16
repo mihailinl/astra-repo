@@ -4,9 +4,9 @@
     ".NETStandard,Version=v2.1": {
       "Astra.Unity.Sdk": {
         "type": "Direct",
-        "requested": "[0.11.1, 1.0.0)",
-        "resolved": "0.11.1",
-        "contentHash": "PBgGMyTR5ngREjMhYBdDT1tYX4RIR92oH0z7gHBaF1hVRGxIgFqoEzAT0HTF40h9sn8p81ekm22tX065Gw9SrQ=="
+        "requested": "[0.11.3, 1.0.0)",
+        "resolved": "0.11.3",
+        "contentHash": "omHL1ZjJBkAW4S6pn3DQ0ZTgWEU0Ul3q19C1ZsUgoz4cAr5X9BqBvkjUekuOltTZQYWPWqz2sYOIO+twkk5r2A=="
       },
       "BepInEx.Core": {
         "type": "Direct",

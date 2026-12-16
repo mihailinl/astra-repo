@@ -20,11 +20,11 @@
     <BepInExPluginGuid>astra.repo</BepInExPluginGuid>
     <BepInExPluginName>Astra for R.E.P.O.</BepInExPluginName>
     <!-- Keep equal to [integration].version in astra-gi.toml and version in astra-item.toml. -->
-    <Version>0.3.2</Version>
+    <Version>0.3.3</Version>
     <SteamAppId>3241660</SteamAppId>
     <!-- The Astra foundation release this builds against: its SDK (tools/fetch.sh puts the pinned
          package into nuget-local/) and the foundation astra-gi.zip bundles. -->
-    <AstraVersion>0.11.1</AstraVersion>
+    <AstraVersion>0.11.3</AstraVersion>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <!-- This machine only (git ignores it): the Astra SDK's LOCAL feed, for building against an
@@ -39,10 +39,11 @@
     <PackageReference Include="UnityEngine.Modules" Version="2021.3.45" IncludeAssets="compile" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- Developer tools (tools/MockLink) are projects of their own, never part of the plugin. -->
+  <!-- Developer tools (tools/MockLink) and the tests (tests/AstraRepo.Tests) are projects of their own,
+       never part of the plugin. -->
   <ItemGroup>
-    <Compile Remove="tools/**;foundation/**" />
-    <None Remove="tools/**;foundation/**" />
+    <Compile Remove="tools/**;foundation/**;tests/**" />
+    <None Remove="tools/**;foundation/**;tests/**" />
   </ItemGroup>
 
   <!-- The installed-version marker the Astra client reads, beside the plugin. -->
