@@ -27,18 +27,35 @@ namespace AstraRepo
         internal const float FollowerStopsShort = 0.5f;
 
         /// <summary>Her pace walking back to you, metres a second: you at <paramref name="yourPace"/>,
-        /// <paramref name="apart"/> metres off, her walk stopping <paramref name="stopAt"/> short of you, her own
-        /// metre <paramref name="metre"/> metres long (her run over the run of a body of size 1).</summary>
-        internal static float Pace(float yourPace, float apart, float stopAt, float metre = 1f)
+        /// <paramref name="apart"/> metres off in a straight line, her walk stopping <paramref name="stopAt"/> short
+        /// of you with <paramref name="left"/> metres of its way still to go, her own metre <paramref name="metre"/>
+        /// metres long (<see cref="Metre"/>). You standing, the longer of the two counts: round a wall the line through
+        /// it is short and the way is not (the foundation's follower counts the way too).</summary>
+        internal static float Pace(float yourPace, float apart, float stopAt, float metre = 1f, float left = 0f)
         {
             if (!(apart >= 0) || float.IsInfinity(apart)) return Least;
             if (!(metre > 0) || float.IsInfinity(metre)) metre = 1f;
             if (yourPace >= Walking && !float.IsInfinity(yourPace))
                 return Math.Max(Least, yourPace + Math.Min(CatchUpTop, CatchUpBase + CatchUpPerPace * yourPace + CatchUpPerMetre * Math.Max(0, apart - 3f)));
-            float left = Math.Max(0, apart - stopAt - FollowerStopsShort);
+            float far = left > apart - stopAt && !float.IsInfinity(left) ? left : apart - stopAt;
+            float toGo = Math.Max(0, far - FollowerStopsShort);
             return Math.Min(metre * WalkUpFarFastest,
-                Math.Min(metre * WalkUpFastest, metre * WalkUpSlowest + Math.Max(0, left - metre * WalkUpFrom) * WalkUpPerMetre)
-                + Math.Max(0, left - metre * WalkUpFar) * WalkUpPerMetre);
+                Math.Min(metre * WalkUpFastest, metre * WalkUpSlowest + Math.Max(0, toGo - metre * WalkUpFrom) * WalkUpPerMetre)
+                + Math.Max(0, toGo - metre * WalkUpFar) * WalkUpPerMetre);
+        }
+
+        /// <summary>The foundation's body is this tall, metres, at size 1 and scale 1.</summary>
+        const float BodyHeight = 1.55f;
+
+        /// <summary>How long her own metre is, by the foundation's rule: her height here at size 1
+        /// (<paramref name="plain"/>, metres) over its body's, times the pace of the size the player set
+        /// (<paramref name="now"/>, her height with it, over <paramref name="plain"/>): the size itself below 1, its
+        /// square root above. 1 when either is unknown.</summary>
+        internal static float Metre(float now, float plain)
+        {
+            if (!(now > 0) || !(plain > 0) || float.IsInfinity(now) || float.IsInfinity(plain)) return 1f;
+            float size = now / plain;
+            return plain / BodyHeight * (size < 1 ? size : (float)Math.Sqrt(size));
         }
     }
 }

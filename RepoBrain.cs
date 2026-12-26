@@ -37,8 +37,6 @@ namespace AstraRepo
         /// <summary>Walking back to you herself, within this of you, metres, she hands over to the stock
         /// follower, which brings her the rest of the way.</summary>
         const float CatchUpAt = 3.5f;
-        /// <summary>Her run at size 1, metres a second (the foundation's): <c>Gait.Top</c> over it is her own metre.</summary>
-        const float RunTop = 4f;
         /// <summary>Farther than this (or 0.6 of the follower's teleport distance) she walks back herself.</summary>
         const float FarAt = 8f;
         bool catchingUp;
@@ -58,11 +56,11 @@ namespace AstraRepo
             Decide(f);
             f.Params.Set("pushing_cart", work.PushingCart).Set("carrying", work.Carrying);
             var her = f.Her;
-            if (her.Placed && f.Player is PlayerInfo walker && RepoWorld.InLevel && RepoWorld.Alone)
-                Doors.Push(was, her.Position - was, f.DeltaTime, walker.Height * heightShare);
+            if (her.Placed && f.Player != null && RepoWorld.InLevel && RepoWorld.Alone)
+                Doors.Push(was, her.Position - was, f.DeltaTime, f.HerHeight);
             orders.HerPlaced = her.Placed;
             orders.HerPosition = her.Position;
-            if (f.Player is PlayerInfo p && p.Height > 0) orders.HerHeight = p.Height * heightShare;
+            if (f.HerHeight > 0) orders.HerHeight = f.HerHeight;
             if (her.Placed && RepoWorld.InLevel) Valuables.Look(orders.HerEyes);
         }
 
@@ -128,7 +126,7 @@ namespace AstraRepo
             }
             if (orders.Current == Orders.Mode.Come)
             {
-                if (orders.ComeExpired || WalkUp(f, player, WalkSpeed)) orders.Arrived();
+                if (orders.ComeExpired || WalkUp(f, player, _ => WalkSpeed)) orders.Arrived();
                 return;
             }
             // Far from you (after a job, left by a cart): she walks back along the level's paths, rather
@@ -143,15 +141,16 @@ namespace AstraRepo
             if (catchingUp && apart < CatchUpAt) catchingUp = false;
             if (catchingUp || apart > farAt)
             {
-                catchingUp = !WalkUp(f, player, CatchUpLaw.Pace(yourPace, apart, TruckLaw.StopAt(f.Follow.KeepDistance), Gait.Top / RunTop));
+                float metre = CatchUpLaw.Metre(f.HerHeight, player.Height * heightShare), stopAt = TruckLaw.StopAt(f.Follow.KeepDistance);
+                catchingUp = !WalkUp(f, player, left => CatchUpLaw.Pace(yourPace, apart, stopAt, metre, left));
                 return;
             }
             f.Default.Step(f);
         }
 
-        /// <summary>One frame of walking up to you along the level's paths at <paramref name="pace"/> (her gait
-        /// runs her no faster than her run); true once she is beside you.</summary>
-        bool WalkUp(FrameContext f, PlayerInfo player, float pace)
+        /// <summary>One frame of walking up to you along the level's paths at <paramref name="pace"/> (of the
+        /// metres left of her way; her gait runs her no faster than her run); true once she is beside you.</summary>
+        bool WalkUp(FrameContext f, PlayerInfo player, System.Func<float, float> pace)
         {
             var her = f.Her;
             var to = Job.StandFor(player.Feet);
@@ -187,7 +186,7 @@ namespace AstraRepo
                     return false;
                 }
             }
-            way.Step(f, pace);
+            way.Step(f, pace(way.Remaining(her.Position)));
             return false;
         }
     }
