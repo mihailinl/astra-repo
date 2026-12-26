@@ -73,6 +73,9 @@ namespace AstraRepo
         float vanishLeft, doneLeft;
         TruckLaw.Waiting waiting;
 
+        /// <summary>You called her: her time is not her own (<see cref="TruckLaw.Waiting"/>) until you have waited again.</summary>
+        public void Called() => waiting.Clear();
+
         /// <summary>Her puff by you in the truck, under way: true while it has this frame (whatever else
         /// she was about to do). Every frame, before anything else.</summary>
         public bool Puffing(FrameContext f, PlayerInfo player)

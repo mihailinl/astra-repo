@@ -121,6 +121,8 @@ namespace AstraRepo
                 return;
             }
             // You in the truck, or she on her way out of it: no way on the level's mesh leads in or out (Truck).
+            // Called while you wait in it, she comes by the truck's own way.
+            if (orders.Current == Orders.Mode.Come) truck.Called();
             if (truck.Step(f, player, out bool beside))
             {
                 catchingUp = false;
