@@ -13,13 +13,19 @@ namespace AstraRepo.Tests
             // 3 however you went: running from her, you saw her fall behind at a walk.
             Assert.True(CatchUpLaw.Pace(5f, 10f, Stop) >= 5f);
             Assert.True(CatchUpLaw.Pace(3f, 10f, Stop) > 3f);
-            // You stand 10 m off: a walk up as the follower's, a jog at most...
-            float standing = CatchUpLaw.Pace(0, 10f, Stop);
-            Assert.InRange(standing, CatchUpLaw.Least, 3.8f);
-            Assert.True(CatchUpLaw.Pace(0, 20f, Stop) <= 3.8f);
-            // ...and never slower than the brisk walk back it was, walking or standing near the hand-over.
+            // You walk: never slower than a brisk walk back.
             Assert.Equal(CatchUpLaw.Least, CatchUpLaw.Pace(1.2f, 8f, Stop));
-            Assert.InRange(CatchUpLaw.Pace(0, 8f, Stop), CatchUpLaw.Least, CatchUpLaw.Least + 0.1f);
+            // You stand: the foundation's walk up. A jog from afar, a walk over the last metres, slower as she nears,
+            // so that the follower she is handed to goes on at the pace she comes in at.
+            float standing = CatchUpLaw.Pace(0, 10f, Stop);
+            Assert.Equal(2.295f, standing, 3);
+            Assert.Equal(3.8f, CatchUpLaw.Pace(0, 20f, Stop), 3);
+            Assert.Equal(1.7f, CatchUpLaw.Pace(0, 8f, Stop), 3);
+            Assert.Equal(0.8125f, CatchUpLaw.Pace(0, 3.5f, Stop), 3);
+            Assert.Equal(0.55f, CatchUpLaw.Pace(0, 0f, Stop), 3);
+            // Of her own metres: at half her size, half as fast over the same share of the way.
+            Assert.Equal(0.5f * 1.7f, CatchUpLaw.Pace(0, Stop + CatchUpLaw.FollowerStopsShort + 3f, Stop, 0.5f), 3);
+            Assert.Equal(standing, CatchUpLaw.Pace(0, 10f, Stop, float.NaN));
             // The farther behind a walker, the quicker, by the follower's catch-up.
             Assert.True(CatchUpLaw.Pace(2.5f, 20f, Stop) >= CatchUpLaw.Pace(2.5f, 9f, Stop));
             // Nothing that is no number makes her pace one.

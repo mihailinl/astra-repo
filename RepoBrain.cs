@@ -37,6 +37,8 @@ namespace AstraRepo
         /// <summary>Walking back to you herself, within this of you, metres, she hands over to the stock
         /// follower, which brings her the rest of the way.</summary>
         const float CatchUpAt = 3.5f;
+        /// <summary>Her run at size 1, metres a second (the foundation's): <c>Gait.Top</c> over it is her own metre.</summary>
+        const float RunTop = 4f;
         /// <summary>Farther than this (or 0.6 of the follower's teleport distance) she walks back herself.</summary>
         const float FarAt = 8f;
         bool catchingUp;
@@ -141,7 +143,7 @@ namespace AstraRepo
             if (catchingUp && apart < CatchUpAt) catchingUp = false;
             if (catchingUp || apart > farAt)
             {
-                catchingUp = !WalkUp(f, player, CatchUpLaw.Pace(yourPace, apart, TruckLaw.StopAt(f.Follow.KeepDistance)));
+                catchingUp = !WalkUp(f, player, CatchUpLaw.Pace(yourPace, apart, TruckLaw.StopAt(f.Follow.KeepDistance), Gait.Top / RunTop));
                 return;
             }
             f.Default.Step(f);
