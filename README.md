@@ -82,8 +82,8 @@ the Astra SDK's `Astra.Sdk.GameType`, never compiled against: this builds from p
 restores exactly those packages. R.E.P.O. runs on Unity 6 and this compiles against Unity 2021's
 API: never name a member Unity 6 renamed (`Rigidbody.velocity` is `linearVelocity` there).
 
-A tagged push (`v*`) builds and publishes `astra-gi.zip` to a GitHub release through
-`.github/workflows/release.yml`.
+A tagged push (`v*`) builds `astra-gi.zip` into a DRAFT GitHub release through
+`.github/workflows/release.yml`; publish it by hand once the catalogue has pinned its digest.
 
 ## Tests
 
