@@ -41,6 +41,46 @@ namespace AstraRepo
         internal static bool Beside(float apart, bool walking, bool herIn, bool seesYou, float stopAt) =>
             apart < Within(walking, stopAt) && (herIn || seesYou);
 
+        /// <summary>You wait in the truck: she is by you, and you have not left where you stand for this long,
+        /// seconds. Her time is her own then, as anywhere else: the foundation's follower has her stroll, sit down
+        /// or come up to you while you are away. It is the one place where you wait long, and she stood there like a
+        /// post.</summary>
+        internal const float WaitsAfter = 10f;
+        /// <summary>...and it ends once you are this far from where you stood, metres: she is kept by you again.</summary>
+        internal const float WaitStep = 0.3f;
+
+        /// <summary>Whether you wait in the truck (<see cref="WaitsAfter"/>), frame by frame.</summary>
+        internal struct Waiting
+        {
+            float x, z, stood;
+            bool have;
+
+            /// <summary>You wait: her time is her own.</summary>
+            internal bool On { get; private set; }
+
+            /// <summary>One frame of you in the truck, where you are on the floor plan; true while you wait.</summary>
+            internal bool Step(float dt, float atX, float atZ)
+            {
+                float dx = atX - x, dz = atZ - z;
+                if (!have || !(dx * dx + dz * dz <= WaitStep * WaitStep))
+                {
+                    x = atX;
+                    z = atZ;
+                    have = true;
+                    stood = 0;
+                    On = false;
+                }
+                else stood += dt;
+                return On;
+            }
+
+            /// <summary>She is by you: from here on, once you have stood long enough, you wait.</summary>
+            internal void ByYou() => On |= stood >= WaitsAfter;
+
+            /// <summary>You are not in the truck.</summary>
+            internal void Clear() => this = default;
+        }
+
         /// <summary>Within this of you she is by you (<see cref="Beside"/>), metres.</summary>
         internal static float Within(bool walking, float stopAt) => walking ? stopAt + 0.3f : Math.Max(NearYou, stopAt + 0.4f);
 

@@ -350,5 +350,29 @@ namespace AstraRepo.Tests
             Assert.False(TruckLaw.FirstNear(new float[] { 0, 0 }, new float[] { 17f, 12f }, 0, 18f, Stop, null, out _, out _));
             Assert.False(TruckLaw.FirstNear(new float[] { 0, 0 }, new float[] { 10f, 12f }, 0, 18f, Stop, null, out _, out _));
         }
+    
+        [Fact]
+        public void Waiting_in_the_truck_leaves_her_time_to_her_until_you_step_off()
+        {
+            var w = new TruckLaw.Waiting();
+            bool Stand(float seconds, float x, bool byYou)
+            {
+                bool on = false;
+                for (float t = 0; t < seconds; t += 0.1f)
+                {
+                    on = w.Step(0.1f, x, 0);
+                    if (byYou && !on) w.ByYou();
+                }
+                return on;
+            }
+            Assert.False(Stand(TruckLaw.WaitsAfter - 1, 1, true));
+            Assert.True(Stand(2, 1, true));
+            Assert.True(Stand(60, 1.1f, false)); // she is off on a stroll: that does not end it
+            Assert.False(Stand(0.1f, 2, false)); // you step off: she is kept by you again
+            Assert.False(Stand(60, 2, false));   // not by you yet
+            Assert.True(Stand(0.3f, 2, true));
+            w.Clear();
+            Assert.False(Stand(1, 2, true));
+        }
     }
 }
