@@ -5,7 +5,7 @@ name: release
 # and never could: GitHub Actions has no copy of the game. See docs in astra-bepinex:
 # GAME-INTEGRATION-MANIFEST.md §6 and GAME-INTEGRATIONS.md §2 (the SDK, Astra.Sdk.GameType).
 #
-# Trigger: push a tag "v*" publishes a GitHub release with astra-gi.zip attached — that is the one
+# Trigger: push a tag "v*" makes a DRAFT GitHub release with astra-gi.zip attached — that is the one
 # file Astra's installer reads (GAME-INTEGRATION-MANIFEST.md §1). A tag with a pre-release suffix
 # (e.g. v1.2.3-rc.1) publishes as a GitHub PRERELEASE and is never marked "latest"; so does every
 # tag while PUBLISH_AS_PRERELEASE (env, below) is "true". The workflow can also be run by hand
