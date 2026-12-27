@@ -71,6 +71,10 @@ namespace AstraRepo
         string cantWhy;
         bool outFailedSaid;
         float vanishLeft, doneLeft;
+        TruckLaw.Waiting waiting;
+
+        /// <summary>You called her: her time is not her own (<see cref="TruckLaw.Waiting"/>) until you have waited again.</summary>
+        public void Called() => waiting.Clear();
 
         /// <summary>Her puff by you in the truck, under way: true while it has this frame (whatever else
         /// she was about to do). Every frame, before anything else.</summary>
@@ -85,7 +89,8 @@ namespace AstraRepo
         }
 
         /// <summary>One frame of her with the truck: true when this frame is the truck's (you are in it, or
-        /// she is on her way out of it), false when the ordinary follow has it. <paramref name="beside"/>:
+        /// she is on her way out of it), false when the ordinary follow has it (while you wait in the truck,
+        /// <see cref="TruckLaw.Waiting"/>, too). <paramref name="beside"/>:
         /// she stands by you in the truck.</summary>
         public bool Step(FrameContext f, PlayerInfo player, out bool beside)
         {
@@ -111,8 +116,15 @@ namespace AstraRepo
             NewLevel();
             bool youIn = TruckGame.YouIn();
             if (youIn) LearnVolume();
+            if (!youIn) waiting.Clear();
+            else if (waiting.Step(f.DeltaTime, player.Feet.x, player.Feet.z))
+            {
+                Idle();
+                return false;
+            }
             bool herIn = HerIn(her.Position);
             bool mine = youIn ? WithYou(f, player, herIn, out beside) : (herIn || going == Going.Out) && Out(f);
+            if (beside) waiting.ByYou();
             if (!mine) Idle();
             return mine;
         }
@@ -608,6 +620,7 @@ namespace AstraRepo
         void Forget()
         {
             Idle();
+            waiting.Clear();
             level = null;
             volume.Clear();
             haveEntry = false;
