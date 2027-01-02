@@ -93,6 +93,18 @@ PhysGrabHinge               broken                              instance  Boolea
 PhysGrabObject              isEnemy                             instance  Boolean
 PhysGrabObject              isPlayer                            instance  Boolean
 
+# The monsters (Monsters)
+EnemyDirector               instance                            static    EnemyDirector
+EnemyDirector               enemiesSpawned                      instance  object
+EnemyParent                 Enemy                               instance  Enemy
+EnemyParent                 Spawned                             instance  Boolean
+EnemyParent                 enemyName                           instance  String
+EnemyParent                 EnableObject                        instance  GameObject
+Enemy                       CenterTransform                     instance  Transform
+Enemy                       HasHealth                           instance  Boolean
+Enemy                       Health                              instance  EnemyHealth
+EnemyHealth                 dead                                instance  Boolean
+
 # The truck a level starts and ends in (Truck)
 PlayerAvatar                RoomVolumeCheck                     instance  RoomVolumeCheck
 RoomVolumeCheck             inTruck                             instance  Boolean

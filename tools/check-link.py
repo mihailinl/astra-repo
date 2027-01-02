@@ -190,12 +190,16 @@ for rel, name in (("tools/valuables_nearby.result.json", "nearest_fragility"), (
     check(bool(frag) and frag <= prop(rel, name), f"RepoLink.Fragility returns only {rel}'s {name} names")
 
 dirs = set(re.findall(r'"([a-z_]+)"', re.search(r"static string Direction\(.*?\n        \}\n", link_src, re.S).group(0)))
-for rel, name in (("tools/valuables_nearby.result.json", "nearest_direction"), ("tools/where_is.result.json", "direction")):
+for rel, name in (("tools/valuables_nearby.result.json", "nearest_direction"), ("tools/monsters_nearby.result.json", "nearest_direction"), ("tools/where_is.result.json", "direction")):
     check(dirs <= prop(rel, name), f"RepoLink.Direction returns only {rel}'s {name} names")
 
 height = set(re.findall(r'"([a-z_]+)"', re.search(r"static string Height\(.*?\n        \}\n", link_src, re.S).group(0)))
-for rel, name in (("tools/valuables_nearby.result.json", "nearest_height"), ("tools/where_is.result.json", "height")):
+for rel, name in (("tools/valuables_nearby.result.json", "nearest_height"), ("tools/monsters_nearby.result.json", "nearest_height"), ("tools/where_is.result.json", "height")):
     check(height <= prop(rel, name), f"RepoLink.Height returns only {rel}'s {name} names")
+
+kinds = set(re.findall(r'"([a-z_]+)"', re.search(r"Kinds = new HashSet<string>.*?};", source("Monsters.cs"), re.S).group(0))) | {"other"}
+for rel, name in (("tools/monsters_nearby.result.json", "nearest_kind"), ("context.json", "nearest_monster")):
+    check(len(kinds) > 1 and kinds == prop(rel, name) - {"none"}, f"Monsters.Kind returns exactly {rel}'s {name} names")
 
 where = set(re.findall(r'"([a-z]+)"', re.search(r"public static string Where =>[^;]+;", world_src).group(0)))
 for rel, name in (("context.json", "where"), ("tools/haul_status.result.json", "where")):

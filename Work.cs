@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Astra.Bridge;
 using Astra.Repo.Shared;
 using Astra.Sdk;
 using UnityEngine;
@@ -13,6 +14,8 @@ namespace AstraRepo
     /// plugin's FixedUpdate), with forces only, at the pace of play.
     /// <para>It ends on its own (<see cref="Over"/>) when it is done or cannot go on, and at once when you
     /// are no longer alone in your own game, die or leave the level: whatever the Link session does.</para>
+    /// <para>A monster near her (<see cref="FrameContext.Alarm"/>) makes it wait: she sets down what she carries
+    /// or lets go of the cart, and goes on with it once the monster is gone.</para>
     /// </summary>
     sealed class Work
     {
@@ -25,6 +28,7 @@ namespace AstraRepo
 
         Job job;
         float lastStep;
+        readonly WorkPause pause = new WorkPause();
 
         /// <summary>A job ended on its own (not by a call: stop_work, a new job or move answer for
         /// themselves): how, and how many it brought.</summary>
@@ -56,6 +60,7 @@ namespace AstraRepo
         {
             Stop(tell: false);
             job = next;
+            pause.Reset();
             lastStep = Time.time;
         }
 
@@ -69,24 +74,47 @@ namespace AstraRepo
             if (tell) Over?.Invoke(End.stopped, j.Progress);
         }
 
-        /// <summary>Every frame she is placed, while a job runs: she walks, pushes or carries.</summary>
-        public void Step(FrameContext f, PlayerInfo player)
+        /// <summary>Every frame she is placed, while a job runs: she walks, pushes or carries. False when the
+        /// frame is not the job's: it waits while a monster alarms her.</summary>
+        public bool Step(FrameContext f, PlayerInfo player)
         {
-            if (job == null) return;
+            if (job == null) return false;
             lastStep = Time.time;
             if (!RepoWorld.InLevel || !RepoWorld.Alone)
             {
                 Stop(tell: true);
-                return;
+                return true;
             }
-            job.Step(f, player);
+            switch (pause.Step(f.Alarm != null && job.CanWait, job.Progress, Time.time))
+            {
+                case WorkPause.Turn.Aside:
+                    return false;
+                case WorkPause.Turn.PutDown:
+                    if (job.Rest(f, player))
+                    {
+                        job.Let();
+                        pause.Down();
+                        Plugin.Log?.LogInfo($"work: {job.Task} waits: a monster is near");
+                        return false;
+                    }
+                    break;
+                case WorkPause.Turn.Resume:
+                    Plugin.Log?.LogInfo($"work: {job.Task} goes on");
+                    job.Resume();
+                    if (job.Ended == End.none) job.Step(f, player);
+                    break;
+                default:
+                    job.Step(f, player);
+                    break;
+            }
             if (job != null && job.Ended != End.none) Finish();
+            return true;
         }
 
         /// <summary>Every physics step: what she holds moves.</summary>
         public void Fixed(float dt)
         {
-            if (job == null) return;
+            if (job == null || pause.Waiting) return;
             if (Time.time - lastStep > StepLapse)
             {
                 // Her frames stopped (she is not drawn, the level is unloading): nothing moves by itself.
@@ -114,10 +142,26 @@ namespace AstraRepo
         public abstract string Task { get; }
         public abstract void Step(FrameContext f, PlayerInfo player);
         public abstract void Fixed(float dt);
+        /// <summary>Whether a monster near her makes it wait.</summary>
+        public virtual bool CanWait => true;
+        /// <summary>One frame of leaving it for a while: true once her hands are free, else the frame was this.</summary>
+        public virtual bool Rest(FrameContext f, PlayerInfo player) => true;
+        /// <summary>After <see cref="Rest"/>: it goes on from where she and everything else are now.</summary>
+        public virtual void Resume() { }
         /// <summary>Let go of everything (it may be called more than once).</summary>
         public abstract void Let();
 
         protected static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
+
+        /// <summary>The longest way back to a job that waited, metres: you may have gone far meanwhile.</summary>
+        protected const float WayBack = 250f;
+
+        protected static float Length(List<Vector3> way)
+        {
+            float sum = 0;
+            for (int i = 1; i < way.Count; i++) sum += Flat(way[i] - way[i - 1]);
+            return sum;
+        }
 
         protected static Vector3 FlatDir(Vector3 v)
         {
@@ -272,6 +316,9 @@ namespace AstraRepo
         readonly List<Vector3> corners = new List<Vector3>();
 
         public bool AtHandle { get; private set; }
+        /// <summary>It waited for a monster: she comes back to it from wherever you went.</summary>
+        bool back;
+        float handleFor = 25f;
         float started, nextPath, lostSince = -1, noWaySince = -1, backUntil, headway, blockedSince = -1;
         /// <summary>Going up stairs: the height to lift the cart to (NaN on the level), and how high it rides
         /// above the floor where the floor is level.</summary>
@@ -356,8 +403,9 @@ namespace AstraRepo
             {
                 if (!herWay.HasPath || Flat(herWay.End - spot) > 0.8f)
                 {
-                    if (!Route(her.Position, spot, corners, Reach * 2)) { End(Work.End.failed, $"no way from her to the handle ({Flat(spot - her.Position):0.0} m)"); return; }
+                    if (!Route(her.Position, spot, corners, back ? WayBack : Reach * 2)) { End(Work.End.failed, $"no way from her to the handle ({Flat(spot - her.Position):0.0} m)"); return; }
                     herWay.Set(corners);
+                    handleFor = Mathf.Max(handleFor, Length(corners) * 1.5f / WalkPace);
                 }
                 if (herWay.Step(f, WalkPace) || Flat(her.Position - spot) < 0.35f)
                 {
@@ -365,7 +413,7 @@ namespace AstraRepo
                     stuckFrom = Cart.transform.position;
                     stuckSince = Time.time;
                 }
-                else if (Time.time - started > 25f) End(Work.End.failed, $"did not reach the handle in 25 s ({Flat(spot - her.Position):0.0} m left)");
+                else if (Time.time - started > handleFor) End(Work.End.failed, $"did not reach the handle in {handleFor:0} s ({Flat(spot - her.Position):0.0} m left)");
                 return;
             }
 
@@ -485,6 +533,26 @@ namespace AstraRepo
             }
         }
 
+        /// <summary>The cart stays where it is; she walks back to its handle after.</summary>
+        public override bool Rest(FrameContext f, PlayerInfo player)
+        {
+            AtHandle = wantMove = false;
+            herWay.Clear();
+            cartWay.Clear();
+            return true;
+        }
+
+        public override void Resume()
+        {
+            back = true;
+            handleFor = 25f;
+            started = Time.time;
+            lostSince = noWaySince = blockedSince = -1;
+            backUntil = nextPath = stuckTotal = headway = 0;
+            waitingFrom = null;
+            climbTo = float.NaN;
+        }
+
         float Speed => rb != null ? Flat(rb.GetPointVelocity(rb.worldCenterOfMass)) : 0;
 
         public override void Fixed(float dt)
@@ -590,6 +658,9 @@ namespace AstraRepo
         }
 
         public override string Task => "lifting_together";
+
+        /// <summary>She holds it with you: she does not let its whole weight drop on you; you let go, and she is free.</summary>
+        public override bool CanWait => false;
 
         /// <summary>Her beam is on it and both of you hold it.</summary>
         public bool Helping { get; private set; }
@@ -733,6 +804,11 @@ namespace AstraRepo
         Vector3 cartSpot;
         Vector3 liftFrom, outDir, drawTo, outWay;
         string putBackWhy;
+        /// <summary>Setting it down only for a while: a monster is near.</summary>
+        bool resting;
+        /// <summary>It waited for a monster: she comes back to it from wherever you went.</summary>
+        bool back;
+        float itemFor = ItemTimeout;
         float raisedFor = -1;
 
         public bool Beam(out Vector3 from, out Vector3 bend, out Vector3 at)
@@ -772,6 +848,8 @@ namespace AstraRepo
             halfWidth = Mathf.Max(ext.x, ext.z);
             way.Clear();
             wayToItem = false;
+            resting = back = false;
+            itemFor = ItemTimeout;
             phase = v != null && Valuables.Grabbed(v) ? Phase.WaitRelease : Phase.ToItem;
             phaseAt = itemAt = Time.time;
         }
@@ -817,6 +895,13 @@ namespace AstraRepo
         {
             if (item == null)
             {
+                if (!collect)
+                {
+                    // Gone from the level (a monster broke it while it lay there): it was not brought.
+                    Plugin.Log?.LogInfo("carry: it is gone");
+                    Ended = Work.End.failed;
+                    return;
+                }
                 // Collecting, the last one done or given up: the next.
                 Next(f, player);
                 return;
@@ -826,7 +911,7 @@ namespace AstraRepo
                 ItemFailed(body == null ? "it has no body" : "it broke");
                 return;
             }
-            if (Time.time - itemAt > ItemTimeout && phase != Phase.PutBack)
+            if (Time.time - itemAt > itemFor && phase != Phase.PutBack)
             {
                 GiveUp("it took too long");
                 return;
@@ -864,8 +949,9 @@ namespace AstraRepo
                     if (!wayToItem)
                     {
                         spot = OffCarts(at, her.Position, spot);
-                        if (!Route(her.Position, spot, corners, Reach * 3)) { ItemFailed($"no way from her to it ({Flat(spot - her.Position):0.0} m, her {her.Position}, it {at})"); return; }
+                        if (!Route(her.Position, spot, corners, back ? WayBack : Reach * 3)) { ItemFailed($"no way from her to it ({Flat(spot - her.Position):0.0} m, her {her.Position}, it {at})"); return; }
                         way.Set(corners);
+                        if (back) itemFor = ItemTimeout + Length(corners) * 1.5f / WalkPace;
                         wayToItem = true;
                     }
                     if (way.Step(f, WalkPace) || Flat(her.Position - at) < 1.1f)
@@ -1077,9 +1163,7 @@ namespace AstraRepo
                     var down = new Vector3(drop.x, y, drop.z);
                     f.Hold(down);
                     carry.Target = down;
-                    bool there = dest == Dest.Cart
-                        ? Carts.Holds(cart, Valuables.GrabObject(item)) || Valuables.InCart(item)
-                        : dest == Dest.Extraction ? RepoWorld.InZone(point, at) : true;
+                    bool there = dest == Dest.Player || InPlace(at);
                     bool resting = below < 0.05f && carry.Speed < 0.25f;
                     // Stuck short of it: let go once it is low enough not to hurt (a few cm), or at last.
                     bool late = InPhase > 6f && below < 0.12f || InPhase > 10f;
@@ -1100,6 +1184,14 @@ namespace AstraRepo
                     float below = GapBelow(b.center, b.min.y);
                     if (float.IsInfinity(below) || (below < 0.04f && carry.Speed < 0.2f) || InPhase > 3f)
                     {
+                        if (resting)
+                        {
+                            carry.Release();
+                            // Set down where it goes: delivered.
+                            if (InPlace(at)) { resting = false; Go(Phase.Settle); }
+                            else Begin(item);
+                            return;
+                        }
                         ItemFailed(putBackWhy);
                         return;
                     }
@@ -1300,6 +1392,11 @@ namespace AstraRepo
             return size.y;
         }
 
+        /// <summary>It lies in the cart or the extraction zone it goes to.</summary>
+        bool InPlace(Vector3 at) => dest == Dest.Cart
+            ? Carts.Holds(cart, Valuables.GrabObject(item)) || Valuables.InCart(item)
+            : dest == Dest.Extraction && RepoWorld.InZone(point, at);
+
         void Delivered(FrameContext f, PlayerInfo player)
         {
             int lost = Mathf.RoundToInt(valueAtStart) - Valuables.Value(item);
@@ -1459,5 +1556,34 @@ namespace AstraRepo
         }
 
         public override void Let() => carry.Release();
+
+        /// <summary>What she holds is set down where she stands, as gently as ever; what is all but delivered is
+        /// delivered.</summary>
+        public override bool Rest(FrameContext f, PlayerInfo player)
+        {
+            if (item == null || body == null || phase == Phase.WaitRelease || phase == Phase.ToItem) return true;
+            if ((phase == Phase.Lift || phase == Phase.Haul) && !Valuables.Broken(item) && !Valuables.Grabbed(item))
+            {
+                resting = true;
+                Go(Phase.PutBack);
+            }
+            Step(f, player);
+            return false;
+        }
+
+        /// <summary>To the same thing again, from where it and she are now; one you took meanwhile is yours.</summary>
+        public override void Resume()
+        {
+            if (item == null || body == null) return;
+            bool yours = collect && Valuables.Grabbed(item);
+            if (!Valuables.Grabbed(item) && InPlace(Valuables.Centre(item)))
+            {
+                ItemFailed("you put it there yourself", skipOnly: true);
+                return;
+            }
+            Begin(item);
+            back = true;
+            if (yours) phase = Phase.ToItem;
+        }
     }
 }

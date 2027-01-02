@@ -18,7 +18,9 @@ namespace AstraRepo
     /// may ask her to wait, come or look, and reads the haul, the loot you found or she saw, the carts and
     /// the extraction points (<see cref="RepoLink"/>);</item>
     /// <item>when you ask, in a game you play alone, she pushes the cart after you, to you or into the
-    /// extraction zone, and carries loot gently into the cart, the zone or to you (<see cref="Work"/>).</item>
+    /// extraction zone, and carries loot gently into the cart, the zone or to you (<see cref="Work"/>);</item>
+    /// <item>she warns you in a few ready words of a monster near her that she sees, and keeps by you until it
+    /// is gone (<see cref="Monsters"/>; the rule is the foundation's).</item>
     /// </list>
     /// Every game type is reached by NAME through <see cref="Astra.Sdk.GameType"/>: this plugin compiles
     /// against the Astra SDK, BepInEx, Harmony and Unity only, never the game's own assemblies.
@@ -60,6 +62,7 @@ namespace AstraRepo
             var orders = new Orders();
             work = new Work();
             astra.UseBrain(new RepoBrain(orders, work, HeightShare));
+            astra.UseMonsters(Monsters.List);
             // The way across the level: the foundation's follower walks round walls and through doors on
             // the game's NavMesh (going straight, she pressed into every door frame).
             astra.UsePathHint(PathHints.NavMesh);
@@ -92,6 +95,7 @@ namespace AstraRepo
             RepoWorld.Probe();
             Valuables.Probe();
             Carts.Probe();
+            Monsters.Probe();
             foreach (var m in GameType.Missing) Logger.LogWarning($"missing in this R.E.P.O.: {m}");
             foreach (var m in Repo.MissingMethods) Logger.LogWarning($"missing in this R.E.P.O.: {m}");
         }

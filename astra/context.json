@@ -53,17 +53,49 @@
       "maximum": 10000000,
       "description": "A level: the dollars lying in the level's carts"
     },
-    "points_done": {
+    "points_left": {
       "type": "integer",
       "minimum": 0,
       "maximum": 100,
-      "description": "A level: extraction points whose goal was reached"
+      "description": "A level: extraction points still to fill"
     },
-    "points_total": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 100,
-      "description": "A level: all its extraction points"
+    "nearest_monster": {
+      "type": "string",
+      "enum": [
+        "animal",
+        "apex_predator",
+        "banger",
+        "bella",
+        "birthday_boy",
+        "bowtie",
+        "chef",
+        "cleanup_crew",
+        "clown",
+        "elsa",
+        "gambit",
+        "gnome",
+        "headgrab",
+        "headman",
+        "heart_hugger",
+        "huntsman",
+        "loom",
+        "mentalist",
+        "oogly",
+        "peeper",
+        "reaper",
+        "robe",
+        "rugrat",
+        "shadow_child",
+        "snatcher",
+        "spewer",
+        "tick",
+        "trudge",
+        "upscream",
+        "virus",
+        "other",
+        "none"
+      ],
+      "description": "A level: the monster you see near you now, the nearest to the player"
     }
   }
 }

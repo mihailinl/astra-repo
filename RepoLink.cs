@@ -36,6 +36,7 @@ namespace AstraRepo
 
         enum State { Out, Alive, Dead }
 
+        readonly GameIntegration astra;
         readonly GameLink link;
         readonly Orders orders;
         readonly Work work;
@@ -52,6 +53,7 @@ namespace AstraRepo
 
         public RepoLink(GameIntegration astra, Orders orders, Work work, ManualLogSource log)
         {
+            this.astra = astra;
             link = astra.Link;
             this.orders = orders;
             this.work = work;
@@ -61,6 +63,7 @@ namespace AstraRepo
                 .Tool("look_at", a => Her(() => LookAt(a.Str("target"))))
                 .Tool("haul_status", _ => InRun(HaulStatus))
                 .Tool("valuables_nearby", _ => InLevel(ValuablesNearby))
+                .Tool("monsters_nearby", _ => InLevel(MonstersNearby))
                 .Tool("what_is_this", _ => InRun(WhatIsThis))
                 .Tool("where_is", a => InLevel(() => WhereIs(a.Str("what"))))
                 .Tool("cart", a => Game(() => CartOrder(a.Str("action"))))
@@ -278,6 +281,23 @@ namespace AstraRepo
                     .Set("nearest_height", Height(p.Feet, at))
                     .Set("nearest_fragility", Fragility(v));
             }
+            return LinkResult.Done(d);
+        }
+
+        /// <summary><c>monsters_nearby</c>: only the ones she sees herself, as she warns only of those.</summary>
+        LinkResult MonstersNearby()
+        {
+            var player = RepoPlayer.Locate();
+            if (player == null) return LinkResult.Refuse(LinkRefusal.Busy);
+            if (!AstraSdk.Drawn) return LinkResult.Refuse(LinkRefusal.NotHolding);
+            var p = player.Value;
+            int count = Monsters.Nearest(astra.MonstersInSight, p.Feet, out var m);
+            var d = new LinkData().Set("count", count);
+            if (count > 0)
+                d.Set("nearest_kind", Monsters.Kind(m.Body))
+                    .Set("nearest_m", Round1(Vector3.Distance(m.Centre, p.Feet)))
+                    .Set("nearest_direction", Direction(p, m.Centre))
+                    .Set("nearest_height", Height(p.Feet, m.Centre));
             return LinkResult.Done(d);
         }
 
@@ -619,8 +639,11 @@ namespace AstraRepo
                 var point = RepoWorld.PointToFill(((Component)p).transform.position);
                 int goal = point != null ? RepoWorld.PointGoal(point) : 0, zone = RepoWorld.InZoneNow, carts = InCarts();
                 int done = RepoWorld.PointsDone, total = RepoWorld.PointsTotal;
-                d.Set("point_goal", goal).Set("in_zone_now", zone).Set("in_carts", carts).Set("points_done", done).Set("points_total", total);
-                key += $"|{goal}|{zone}|{carts}|{done}|{total}";
+                d.Set("point_goal", goal).Set("in_zone_now", zone).Set("in_carts", carts).Set("points_left", Mathf.Max(0, total - done));
+                int count = Monsters.Nearest(astra.MonstersInSight, ((Component)p).transform.position, out var m);
+                string kind = count > 0 ? Monsters.Kind(m.Body) : "none";
+                d.Set("nearest_monster", kind);
+                key += $"|{goal}|{zone}|{carts}|{done}|{total}|{kind}";
             }
             if (key == lastContext) return;
             if (link.Context(d)) lastContext = key;
