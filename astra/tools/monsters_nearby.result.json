@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "count"
+  ],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Monsters you see now: within 13 m of you, nothing between"
+    },
+    "nearest_kind": {
+      "type": "string",
+      "enum": [
+        "animal",
+        "apex_predator",
+        "banger",
+        "bella",
+        "birthday_boy",
+        "bowtie",
+        "chef",
+        "cleanup_crew",
+        "clown",
+        "elsa",
+        "gambit",
+        "gnome",
+        "headgrab",
+        "headman",
+        "heart_hugger",
+        "huntsman",
+        "loom",
+        "mentalist",
+        "oogly",
+        "peeper",
+        "reaper",
+        "robe",
+        "rugrat",
+        "shadow_child",
+        "snatcher",
+        "spewer",
+        "tick",
+        "trudge",
+        "upscream",
+        "virus",
+        "other"
+      ],
+      "description": "The one nearest the player, by its name in the game"
+    },
+    "nearest_m": {
+      "type": "number",
+      "minimum": 0,
+      "description": "How far it is from the player"
+    },
+    "nearest_direction": {
+      "type": "string",
+      "enum": [
+        "ahead",
+        "ahead_right",
+        "right",
+        "behind_right",
+        "behind",
+        "behind_left",
+        "left",
+        "ahead_left",
+        "here"
+      ],
+      "description": "Where it is as the player faces"
+    },
+    "nearest_height": {
+      "type": "string",
+      "enum": [
+        "above",
+        "below",
+        "level"
+      ]
+    }
+  }
+}

@@ -28,6 +28,11 @@ A game integration for Astra on the [Astra Unity foundation](https://github.com/
   She moves things with forces, at a player's pace, gently (slower with what breaks easily): nothing
   is teleported, nothing is made unbreakable, and she lifts only what your own grab could. With
   another player in the game these tools are refused (`not_alone`), and her work stops at once.
+- She notices a monster within 10 m of her that nothing hides from her, says where it is in a few ready
+  words over her head (no AI, no voice), and keeps by you until it is gone: what she carried she sets
+  down, the cart she lets go of, and then she goes on with it. Once per monster, at most one warning in
+  20 seconds. What is behind a wall, and the monster nobody can see, she does not know of. Her AI can
+  tell what she sees (`monsters_nearby`).
 - She knows only the valuables someone has found (what shows on your map) and the ones she has seen
   herself, near her, in her line of sight: never what nobody has seen.
 - On her way she goes round a cart or another thing the physics moves (the level's own paths leave

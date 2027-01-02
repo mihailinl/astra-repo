@@ -8,6 +8,7 @@ namespace AstraRepo
     /// How she goes through a R.E.P.O. level with you. Every ordinary frame is the foundation's follower;
     /// this brain adds what her AI asks through Astra Link (<see cref="Orders"/>: wait, come, look) and her
     /// work for you (<see cref="Work"/>: while she pushes a cart or carries loot, that is all she does).
+    /// While a monster alarms her (<see cref="FrameContext.Alarm"/>) her work waits and she keeps by you.
     /// Every frame she also looks around (<see cref="Valuables.Look"/>): loot in her sight is loot she knows.
     /// </summary>
     sealed class RepoBrain : IBrain
@@ -104,11 +105,7 @@ namespace AstraRepo
             var player = f.Player.Value;
             // Her puff into the truck, once begun, ends whatever else she was asked.
             if (truck.Puffing(f, player)) return;
-            if (work.Active)
-            {
-                work.Step(f, player);
-                return;
-            }
+            if (work.Active && work.Step(f, player)) return;
             // Told to look or to stay while walking: she stops in her stride, as a person does (Halt).
             if (orders.Looking)
             {
@@ -128,6 +125,14 @@ namespace AstraRepo
                 catchingUp = false;
                 way.Clear();
                 if (orders.Current == Orders.Mode.Come && (beside || orders.ComeExpired)) orders.Arrived();
+                return;
+            }
+            // A monster near: by you, turned to it, until it is gone (on her way to you, the ordinary way below).
+            if (f.Wary())
+            {
+                catchingUp = false;
+                way.Clear();
+                if (orders.Current == Orders.Mode.Come && orders.ComeExpired) orders.Arrived();
                 return;
             }
             if (orders.Current == Orders.Mode.Come)
