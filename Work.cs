@@ -101,7 +101,7 @@ namespace AstraRepo
                 case WorkPause.Turn.Resume:
                     Plugin.Log?.LogInfo($"work: {job.Task} goes on");
                     job.Resume();
-                    job.Step(f, player);
+                    if (job.Ended == End.none) job.Step(f, player);
                     break;
                 default:
                     job.Step(f, player);
@@ -405,7 +405,7 @@ namespace AstraRepo
                 {
                     if (!Route(her.Position, spot, corners, back ? WayBack : Reach * 2)) { End(Work.End.failed, $"no way from her to the handle ({Flat(spot - her.Position):0.0} m)"); return; }
                     herWay.Set(corners);
-                    handleFor = Mathf.Max(25f, Length(corners) * 1.5f / WalkPace);
+                    handleFor = Mathf.Max(handleFor, Length(corners) * 1.5f / WalkPace);
                 }
                 if (herWay.Step(f, WalkPace) || Flat(her.Position - spot) < 0.35f)
                 {
@@ -545,6 +545,7 @@ namespace AstraRepo
         public override void Resume()
         {
             back = true;
+            handleFor = 25f;
             started = Time.time;
             lostSince = noWaySince = blockedSince = -1;
             backUntil = nextPath = stuckTotal = headway = 0;
